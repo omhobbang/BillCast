@@ -1,0 +1,6 @@
+{
+  "name": "BillCast",
+  "description": "Aplikasi rekap penjualan, manajemen titipan barang parkir/keep, verifikasi pembayaran, dan auto-invoice offline-first untuk seller UMKM diecast.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
