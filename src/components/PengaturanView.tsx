@@ -4,18 +4,20 @@ import {
   Download,
   FileSpreadsheet,
   ImagePlus,
-  RotateCcw,
   Save,
   Trash2,
   Upload,
 } from 'lucide-react';
 import {
+  APP_VERSION_LABEL,
   createBackupJsonString,
+  CURRENT_SCHEMA_VERSION,
   isStoreProfileComplete,
   parseBackupJson,
 } from '../storage/db';
 import { AgendaSale, BillCastDatabase, PengaturanToko } from '../types';
 import { exportDatabaseToExcel } from '../utils/excelExport';
+import { buildExportFilename } from '../utils/exportFilename';
 import { formatTanggal } from '../utils/format';
 import { ConfirmModal } from './ConfirmModal';
 import { SaleStatusBadge } from './StatusBadge';
@@ -25,8 +27,6 @@ interface PengaturanViewProps {
   onUpdateToko: (toko: PengaturanToko) => void;
   onImportDatabase: (incoming: BillCastDatabase, mode: 'overwrite' | 'merge') => void;
   onDeleteSale: (idSale: string) => void;
-  onResetEmpty: () => void;
-  onRestoreDemo: () => void;
   onToast: (type: 'success' | 'error' | 'info', text: string) => void;
 }
 
@@ -35,8 +35,6 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   onUpdateToko,
   onImportDatabase,
   onDeleteSale,
-  onResetEmpty,
-  onRestoreDemo,
   onToast,
 }) => {
   const [form, setForm] = useState<PengaturanToko>(db.pengaturan_toko);
@@ -45,7 +43,6 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   const logoInputRef = useRef<HTMLInputElement>(null);
 
   const [pendingImportDb, setPendingImportDb] = useState<BillCastDatabase | null>(null);
-  const [confirmResetStep, setConfirmResetStep] = useState<'none' | 'empty' | 'demo'>('none');
   const [deleteSaleTarget, setDeleteSaleTarget] = useState<AgendaSale | null>(null);
 
   const profileComplete = isStoreProfileComplete(db.pengaturan_toko);
@@ -124,12 +121,12 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
     const blob = new Blob([payload], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    const dateTag = new Date().toISOString().slice(0, 10);
+    const fileName = buildExportFilename(['billcast', 'backup'], 'json');
     link.href = url;
-    link.download = `billcast-backup-${dateTag}.json`;
+    link.download = fileName;
     link.click();
     URL.revokeObjectURL(url);
-    onToast('success', 'File backup JSON berhasil diunduh.');
+    onToast('success', `File backup JSON (${fileName}) berhasil diunduh.`);
   };
 
   const handleExportExcel = (saleId?: string) => {
@@ -151,6 +148,12 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
         onToast('error', result.error || 'Format file JSON tidak valid untuk BillCast.');
         return;
       }
+      if (result.migratedFromVersion) {
+        onToast(
+          'info',
+          `Backup skema lama (v${result.migratedFromVersion}) otomatis dimigrasikan ke v${CURRENT_SCHEMA_VERSION}.`
+        );
+      }
       setPendingImportDb(result.db);
     };
     reader.readAsText(file);
@@ -158,11 +161,11 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
       {/* Left: Profil Toko */}
       <form
         onSubmit={handleSaveToko}
-        className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-7 space-y-5"
+        className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-7 min-w-0 space-y-4"
       >
         {!profileComplete && (
           <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
@@ -342,14 +345,19 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
       </form>
 
       {/* Right: Backup & Restore Data JSON + Reset */}
-      <div className="space-y-5 lg:col-span-5">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">Backup &amp; Restore Database</h2>
-            <p className="mt-1 text-xs leading-relaxed text-slate-500">
-              Seluruh data tersimpan 100% lokal di browser ini. Unduh file JSON secara berkala agar
-              aman saat pindah HP/laptop atau membersihkan cache browser.
-            </p>
+      <div className="space-y-4 lg:col-span-5 min-w-0">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Backup &amp; Restore Database</h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                Seluruh data tersimpan 100% lokal di browser ini. Unduh file JSON secara berkala agar
+                aman saat pindah HP/laptop atau membersihkan cache browser.
+              </p>
+            </div>
+            <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600 shrink-0">
+              {APP_VERSION_LABEL} · Skema v{CURRENT_SCHEMA_VERSION}
+            </span>
           </div>
 
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600 grid grid-cols-3 gap-2 text-center tabular-nums">
@@ -415,7 +423,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
         </div>
 
         {/* Export & Hapus per Agenda Sale */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 space-y-3">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3">
           <div>
             <h3 className="text-sm font-bold text-slate-900">
               Export Excel &amp; Hapus per Agenda Sale
@@ -495,32 +503,6 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
             </div>
           )}
         </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 space-y-3">
-          <h3 className="text-sm font-bold text-slate-900">Reset Data Lokal</h3>
-          <p className="text-xs text-slate-500">
-            Kosongkan semua data untuk mulai berjualan dari nol, atau muat ulang data contoh Sale
-            #50 → #52 untuk simulasi.
-          </p>
-          <div className="flex flex-wrap gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={() => setConfirmResetStep('empty')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Kosongkan Semua Data
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmResetStep('demo')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Muat Data Contoh
-            </button>
-          </div>
-        </div>
       </div>
 
       {/* Confirm Import Modal (Overwrite vs Merge) */}
@@ -550,34 +532,6 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
           setPendingImportDb(null);
         }}
         onCancel={() => setPendingImportDb(null)}
-      />
-
-      {/* Confirm Empty or Demo Reset */}
-      <ConfirmModal
-        open={confirmResetStep !== 'none'}
-        title={
-          confirmResetStep === 'empty'
-            ? 'Kosongkan Seluruh Database?'
-            : 'Muat Ulang Data Contoh?'
-        }
-        description={
-          confirmResetStep === 'empty'
-            ? 'Semua Agenda Sale, Transaksi, dan Database Buyer saat ini akan dihapus (Profil Toko tetap dipertahankan). Pastikan Anda sudah Export Backup jika diperlukan.'
-            : 'Data saat ini akan diganti dengan skenario contoh Sale #50 → Sale #51 → Sale #52.'
-        }
-        confirmLabel={confirmResetStep === 'empty' ? 'Ya, Kosongkan Data' : 'Ya, Muat Data Contoh'}
-        tone={confirmResetStep === 'empty' ? 'danger' : 'primary'}
-        onConfirm={() => {
-          if (confirmResetStep === 'empty') {
-            onResetEmpty();
-            onToast('info', 'Semua transaksi dan data contoh telah dikosongkan.');
-          } else {
-            onRestoreDemo();
-            onToast('success', 'Data contoh Sale #50 → #52 dimuat ulang.');
-          }
-          setConfirmResetStep('none');
-        }}
-        onCancel={() => setConfirmResetStep('none')}
       />
 
       {/* Confirm Delete Single Agenda Sale */}

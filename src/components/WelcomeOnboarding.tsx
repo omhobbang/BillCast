@@ -9,7 +9,12 @@ import {
   Store,
   Upload,
 } from 'lucide-react';
-import { isStoreProfileComplete, parseBackupJson } from '../storage/db';
+import {
+  APP_VERSION_LABEL,
+  CURRENT_SCHEMA_VERSION,
+  isStoreProfileComplete,
+  parseBackupJson,
+} from '../storage/db';
 import { BillCastDatabase } from '../types';
 
 interface WelcomeOnboardingProps {
@@ -23,6 +28,7 @@ export const WelcomeOnboarding: React.FC<WelcomeOnboardingProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pendingBackup, setPendingBackup] = useState<BillCastDatabase | null>(null);
+  const [migratedFromVersion, setMigratedFromVersion] = useState<number | undefined>(undefined);
   const [restoreError, setRestoreError] = useState<string>('');
 
   const handleSelectBackupFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -34,11 +40,13 @@ export const WelcomeOnboarding: React.FC<WelcomeOnboardingProps> = ({
       const result = parseBackupJson(String(reader.result || ''));
       if (!result.db) {
         setPendingBackup(null);
+        setMigratedFromVersion(undefined);
         setRestoreError(result.error || 'File backup JSON tidak valid.');
         return;
       }
       setRestoreError('');
       setPendingBackup(result.db);
+      setMigratedFromVersion(result.migratedFromVersion);
     };
     reader.readAsText(file);
     e.target.value = '';
@@ -58,9 +66,14 @@ export const WelcomeOnboarding: React.FC<WelcomeOnboardingProps> = ({
               BC
             </div>
             <div>
-              <span className="block text-lg font-extrabold tracking-tight text-slate-900">
-                BillCast
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="block text-lg font-extrabold tracking-tight text-slate-900">
+                  BillCast
+                </span>
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700">
+                  {APP_VERSION_LABEL}
+                </span>
+              </div>
               <span className="block text-[11px] font-medium text-slate-500">
                 Asisten Rekap &amp; Invoice Seller Diecast
               </span>
@@ -166,6 +179,12 @@ export const WelcomeOnboarding: React.FC<WelcomeOnboardingProps> = ({
                       {pendingBackup.transaksi.length} Transaksi ·{' '}
                       {pendingBackup.database_buyer.length} Buyer
                     </p>
+                    {migratedFromVersion && (
+                      <p className="text-[11px] font-medium text-blue-700">
+                        File backup versi lama (skema v{migratedFromVersion}) otomatis dimigrasikan
+                        aman ke skema v{CURRENT_SCHEMA_VERSION}.
+                      </p>
+                    )}
                     {!backupProfileReady && (
                       <p className="text-[11px] font-medium text-amber-700">
                         Catatan: Beberapa kolom wajib profil toko (mis. No. HP Toko) masih kosong di
@@ -222,13 +241,45 @@ export const WelcomeOnboarding: React.FC<WelcomeOnboardingProps> = ({
           </div>
         </div>
 
-        {/* Footer Security Note */}
-        <div className="flex items-center gap-2 border-t border-slate-100 pt-4 text-xs text-slate-500">
-          <ShieldCheck className="h-4 w-4 shrink-0 text-slate-400" />
-          <span>
-            Untuk pengguna baru, seluruh menu BillCast terbuka otomatis setelah profil toko
-            disimpan. Untuk pengguna lama, data langsung aktif begitu file JSON dipulihkan.
-          </span>
+        {/* Footer Security Note & Creator Contact */}
+        <div className="space-y-2.5 border-t border-slate-100 pt-4 text-xs text-slate-500">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-slate-400" />
+            <span>
+              Untuk pengguna baru, seluruh menu BillCast terbuka otomatis setelah profil toko
+              disimpan. Untuk pengguna lama, data langsung aktif begitu file JSON dipulihkan.
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-6 text-[11px] text-slate-500">
+            <span>
+              Kreator: <strong className="text-slate-700">Om Hobbang</strong>
+            </span>
+            <span className="text-slate-300" aria-hidden="true">·</span>
+            <a
+              href="mailto:omhobbang@gmail.com"
+              className="font-mono text-blue-700 hover:underline"
+            >
+              omhobbang@gmail.com
+            </a>
+            <span className="text-slate-300" aria-hidden="true">·</span>
+            <a
+              href="https://www.instagram.com/om_hobbang/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-mono text-pink-700 hover:underline"
+            >
+              IG @om_hobbang
+            </a>
+            <span className="text-slate-300" aria-hidden="true">·</span>
+            <a
+              href="https://www.tiktok.com/@bang_hobbang"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-mono text-slate-800 hover:underline"
+            >
+              TikTok @bang_hobbang
+            </a>
+          </div>
         </div>
       </div>
     </div>

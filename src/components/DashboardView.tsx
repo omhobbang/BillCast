@@ -6,7 +6,6 @@ import {
   Package,
   Plus,
   ShoppingBag,
-  Trash2,
 } from 'lucide-react';
 import { BillCastDatabase, MenuTab } from '../types';
 import { formatRupiah, formatTanggal } from '../utils/format';
@@ -17,7 +16,6 @@ interface DashboardViewProps {
   selectedSaleId: string;
   onSelectSaleId: (id: string) => void;
   onNavigate: (tab: MenuTab) => void;
-  onRequestClearDemo: () => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -25,13 +23,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   selectedSaleId,
   onSelectSaleId,
   onNavigate,
-  onRequestClearDemo,
 }) => {
   const [filterMode, setFilterMode] = useState<'all' | 'sale'>('all');
 
   const activeSaleFilterId =
     filterMode === 'sale'
-      ? selectedSaleId || db.agenda_sale[db.agenda_sale.length - 1]?.id_sale || ''
+      ? selectedSaleId && selectedSaleId !== 'ALL'
+        ? selectedSaleId
+        : db.agenda_sale[db.agenda_sale.length - 1]?.id_sale || ''
       : '';
 
   const filteredTransactions = useMemo(() => {
@@ -172,32 +171,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       : 0;
 
   return (
-    <div className="space-y-6">
-      {db.is_demo_data && (
-        <div className="flex flex-col gap-3 rounded-xl border border-blue-200 bg-blue-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-0.5">
-            <p className="text-sm font-semibold text-slate-900">
-              Data Contoh Aktif (Siklus Sale #50 → Sale #51 → Sale #52)
-            </p>
-            <p className="text-xs text-slate-600">
-              Coba buat invoice atau verifikasi pembayaran buyer seperti @andi_cast untuk melihat
-              logika gabungan barang parkir, atau hapus data contoh saat siap mulai berjualan.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onRequestClearDemo}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 transition-colors whitespace-nowrap shrink-0 self-start sm:self-center"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Hapus Data Contoh
-          </button>
-        </div>
-      )}
-
+    <div className="space-y-5">
       {/* Filter Bar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <div className="inline-flex rounded-lg bg-slate-100 p-1">
             <button
               type="button"
@@ -214,7 +191,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               type="button"
               onClick={() => {
                 setFilterMode('sale');
-                if (!selectedSaleId && db.agenda_sale.length > 0) {
+                if ((!selectedSaleId || selectedSaleId === 'ALL') && db.agenda_sale.length > 0) {
                   onSelectSaleId(db.agenda_sale[db.agenda_sale.length - 1].id_sale);
                 }
               }}
@@ -233,7 +210,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               value={activeSaleFilterId}
               onChange={(e) => onSelectSaleId(e.target.value)}
               aria-label="Pilih Agenda Sale"
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 focus:border-blue-600 focus:outline-none"
+              className="w-full sm:w-auto max-w-full sm:max-w-[320px] rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-blue-600 focus:outline-none"
             >
               {db.agenda_sale.length === 0 ? (
                 <option value="">Belum ada Agenda Sale</option>
@@ -264,50 +241,50 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </div>
 
       {/* 4 Buyer-Oriented Metric Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 min-w-0">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-500">
+            <span className="text-xs font-semibold text-slate-500 truncate">
               Total Direkap (Terambil)
             </span>
-            <ShoppingBag className="h-4 w-4 text-slate-400" aria-hidden="true" />
+            <ShoppingBag className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
           </div>
-          <p className="mt-3 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+          <p className="mt-2 font-mono text-xl font-bold text-slate-900 tabular-nums truncate">
             {formatRupiah(metrics.totalNilaiActive)}
           </p>
-          <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
+          <p className="mt-1 text-xs text-slate-500 tabular-nums">
             <span className="font-semibold text-slate-800">{metrics.activeBuyerCount} buyer</span> ·{' '}
             {metrics.activeCount} item ({metrics.totalQtyActive} pcs)
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 min-w-0">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-emerald-700">
+            <span className="text-xs font-semibold text-emerald-700 truncate">
               Sudah Lunas (Uang Masuk)
             </span>
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
           </div>
-          <p className="mt-3 font-mono text-2xl font-bold text-emerald-700 tabular-nums">
+          <p className="mt-2 font-mono text-xl font-bold text-emerald-700 tabular-nums truncate">
             {formatRupiah(metrics.totalNilaiPaid)}
           </p>
-          <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
+          <p className="mt-1 text-xs text-slate-500 tabular-nums">
             <span className="font-semibold text-emerald-800">{metrics.paidBuyerCount} buyer</span> ·{' '}
             {metrics.paidCount} item ({metrics.totalQtyPaid} pcs)
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 min-w-0">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-rose-700">
+            <span className="text-xs font-semibold text-rose-700 truncate">
               Buyer Belum Bayar (Pending)
             </span>
-            <Clock className="h-4 w-4 text-rose-600" aria-hidden="true" />
+            <Clock className="h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
           </div>
-          <p className="mt-3 font-mono text-2xl font-bold text-rose-700 tabular-nums">
+          <p className="mt-2 font-mono text-xl font-bold text-rose-700 tabular-nums truncate">
             {formatRupiah(metrics.totalNilaiUnpaid)}
           </p>
-          <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
+          <p className="mt-1 text-xs text-slate-500 tabular-nums">
             <span className="font-semibold text-rose-800">
               {metrics.unpaidBuyerCount} sesi buyer
             </span>{' '}
@@ -315,17 +292,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 min-w-0">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-amber-800">
+            <span className="text-xs font-semibold text-amber-800 truncate">
               Buyer Sedang Parkir (Keep)
             </span>
-            <Package className="h-4 w-4 text-amber-600" aria-hidden="true" />
+            <Package className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
           </div>
-          <p className="mt-3 font-mono text-2xl font-bold text-amber-800 tabular-nums">
+          <p className="mt-2 font-mono text-xl font-bold text-amber-800 tabular-nums truncate">
             {metrics.parkedBuyerCount} Buyer
           </p>
-          <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
+          <p className="mt-1 text-xs text-slate-500 tabular-nums">
             {metrics.parkedCount} item ({metrics.totalQtyParked} pcs) · Nilai{' '}
             {formatRupiah(metrics.totalNilaiParked)}
           </p>
@@ -333,12 +310,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </div>
 
       {/* Main Content Split: Agenda Summary & Unpaid Buyer Queue */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Per Agenda Sale Comparison Table */}
-        <section className="rounded-xl border border-slate-200 bg-white lg:col-span-7">
-          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">Ringkasan Per Agenda Sale</h2>
+        <section className="rounded-xl border border-slate-200 bg-white lg:col-span-7 min-w-0 overflow-hidden">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3.5">
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-slate-900">Ringkasan Per Agenda Sale</h2>
               <p className="text-xs text-slate-500">
                 Bandingkan nilai rekap terjual vs pembayaran yang sudah lunas.
               </p>
@@ -369,37 +346,39 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+              <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold text-slate-500">
-                    <th className="px-5 py-3">Agenda Sale</th>
-                    <th className="px-4 py-3 text-right">Direkap</th>
-                    <th className="px-4 py-3 text-right">Lunas</th>
-                    <th className="px-4 py-3 text-right">Pending</th>
-                    <th className="px-4 py-3 text-right">Aksi</th>
+                  <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                    <th className="pl-4 pr-3 py-2.5">Agenda Sale</th>
+                    <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Direkap</th>
+                    <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Lunas</th>
+                    <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Pending</th>
+                    <th className="sticky right-0 z-10 bg-slate-50 border-l border-slate-100 pl-2.5 pr-4 py-2.5 text-right whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)]">
+                      Aksi
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {saleSummaries.map((row) => (
-                    <tr key={row.sale.id_sale} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-2">
+                    <tr key={row.sale.id_sale} className="group hover:bg-slate-50 transition-colors">
+                      <td className="pl-4 pr-3 py-3 min-w-[175px]">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-semibold text-slate-900">{row.sale.nama_sale}</span>
                           <SaleStatusBadge status={row.sale.status_sale} />
                         </div>
-                        <p className="mt-0.5 text-xs text-slate-500">
+                        <p className="mt-0.5 text-[11px] text-slate-500">
                           {formatTanggal(row.sale.tanggal)} · {row.totalBuyers} buyer ({row.totalRows}{' '}
                           item)
                           {row.parkedBuyers > 0 ? ` · ${row.parkedBuyers} buyer parkir` : ''}
                         </p>
                       </td>
-                      <td className="px-4 py-3.5 text-right font-mono text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                      <td className="px-2.5 py-3 text-right font-mono text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                         {formatRupiah(row.totalValue)}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-mono text-xs font-semibold text-emerald-700 tabular-nums whitespace-nowrap">
+                      <td className="px-2.5 py-3 text-right font-mono text-xs font-semibold text-emerald-700 tabular-nums whitespace-nowrap">
                         {formatRupiah(row.lunasValue)}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-mono text-xs font-semibold text-rose-700 tabular-nums whitespace-nowrap">
+                      <td className="px-2.5 py-3 text-right font-mono text-xs font-semibold text-rose-700 tabular-nums whitespace-nowrap">
                         <div>{formatRupiah(row.pendingValue)}</div>
                         {row.pendingBuyers > 0 && (
                           <div className="text-[10px] font-medium text-rose-600">
@@ -407,14 +386,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                      <td className="sticky right-0 z-10 bg-white group-hover:bg-slate-50 border-l border-slate-100 pl-2.5 pr-4 py-3 text-right whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)] transition-colors">
                         <button
                           type="button"
                           onClick={() => {
                             onSelectSaleId(row.sale.id_sale);
                             onNavigate(row.pendingBuyers > 0 ? 'verifikasi' : 'rekap');
                           }}
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors"
                         >
                           Buka
                           <ArrowRight className="h-3 w-3" />
@@ -429,10 +408,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </section>
 
         {/* Pending Payments Preview (Grouped Per Buyer) */}
-        <section className="rounded-xl border border-slate-200 bg-white lg:col-span-5">
-          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
+        <section className="rounded-xl border border-slate-200 bg-white lg:col-span-5 min-w-0 overflow-hidden">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3.5">
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-slate-900">
                 Antrean Buyer Belum Bayar
               </h2>
               <p className="text-xs text-slate-500">
@@ -468,7 +447,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       onSelectSaleId(group.id_sale);
                       onNavigate('verifikasi');
                     }}
-                    className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left hover:bg-slate-50/80 transition-colors"
+                    className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50/80 transition-colors"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
@@ -508,7 +487,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           )}
 
           {(unpaidBuyerQueue.length > 0 || metrics.globalParkedBuyerCount > 0) && (
-            <div className="border-t border-slate-100 bg-slate-50/50 px-5 py-3 flex items-center justify-between gap-3">
+            <div className="border-t border-slate-100 bg-slate-50/50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => onNavigate('invoice')}

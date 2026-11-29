@@ -8,9 +8,9 @@ interface LegalViewProps {
 
 export const LegalView: React.FC<LegalViewProps> = ({ mode, onSwitchMode }) => {
   return (
-    <div className="space-y-5 max-w-4xl">
+    <div className="space-y-4 max-w-4xl">
       {/* Sub-navigation between Privacy Policy & Terms */}
-      <div className="inline-flex rounded-lg bg-slate-200/70 p-1">
+      <div className="inline-flex max-w-full flex-wrap gap-1 rounded-lg bg-slate-200/70 p-1">
         <button
           type="button"
           onClick={() => onSwitchMode('privacy')}
@@ -38,7 +38,7 @@ export const LegalView: React.FC<LegalViewProps> = ({ mode, onSwitchMode }) => {
       </div>
 
       {mode === 'privacy' ? (
-        <article className="rounded-xl border border-slate-200 bg-white p-6 sm:p-8 space-y-5">
+        <article className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 space-y-4">
           <div className="border-b border-slate-100 pb-4">
             <h2 className="text-xl font-extrabold text-slate-900">
               Kebijakan Privasi (Privacy Policy)
@@ -101,20 +101,38 @@ export const LegalView: React.FC<LegalViewProps> = ({ mode, onSwitchMode }) => {
           <section className="space-y-2">
             <h3 className="text-sm font-bold text-slate-900">5. Pertanyaan Terkait Privasi</h3>
             <p className="text-sm leading-relaxed text-slate-600">
-              Jika Anda memiliki pertanyaan mengenai kebijakan privasi ini, silakan hubungi kreator
-              melalui email{' '}
+              Jika Anda memiliki pertanyaan mengenai kebijakan privasi ini, silakan hubungi{' '}
+              <strong>Om Hobbang</strong> melalui email{' '}
               <a
                 href="mailto:omhobbang@gmail.com"
                 className="font-mono font-semibold text-blue-700 hover:underline"
               >
                 omhobbang@gmail.com
               </a>
+              , Instagram{' '}
+              <a
+                href="https://www.instagram.com/om_hobbang/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-mono font-semibold text-pink-700 hover:underline"
+              >
+                @om_hobbang
+              </a>
+              , atau TikTok{' '}
+              <a
+                href="https://www.tiktok.com/@bang_hobbang"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-mono font-semibold text-slate-900 hover:underline"
+              >
+                @bang_hobbang
+              </a>
               .
             </p>
           </section>
         </article>
       ) : (
-        <article className="rounded-xl border border-slate-200 bg-white p-6 sm:p-8 space-y-5">
+        <article className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 space-y-4">
           <div className="border-b border-slate-100 pb-4">
             <h2 className="text-xl font-extrabold text-slate-900">
               Syarat &amp; Ketentuan Penggunaan (Terms &amp; Conditions)
@@ -168,12 +186,30 @@ export const LegalView: React.FC<LegalViewProps> = ({ mode, onSwitchMode }) => {
             <h3 className="text-sm font-bold text-slate-900">5. Kontak</h3>
             <p className="text-sm leading-relaxed text-slate-600">
               Untuk masukan, laporan kendala, atau pertanyaan terkait penggunaan BillCast, silakan
-              kirim email ke{' '}
+              hubungi <strong>Om Hobbang</strong> melalui email{' '}
               <a
                 href="mailto:omhobbang@gmail.com"
                 className="font-mono font-semibold text-blue-700 hover:underline"
               >
                 omhobbang@gmail.com
+              </a>
+              , Instagram{' '}
+              <a
+                href="https://www.instagram.com/om_hobbang/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-mono font-semibold text-pink-700 hover:underline"
+              >
+                @om_hobbang
+              </a>
+              , atau TikTok{' '}
+              <a
+                href="https://www.tiktok.com/@bang_hobbang"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-mono font-semibold text-slate-900 hover:underline"
+              >
+                @bang_hobbang
               </a>
               .
             </p>

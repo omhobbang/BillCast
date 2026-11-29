@@ -3,6 +3,8 @@ import {
   AlertCircle,
   Ban,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Edit3,
   MapPin,
   Package,
@@ -70,12 +72,20 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
 
   // Confirmations & Block/Restore Validation Modals
   const [shipTargetUser, setShipTargetUser] = useState<string | null>(null);
+  const [expandedParkedUsers, setExpandedParkedUsers] = useState<Record<string, boolean>>({});
   const [deleteBuyerTarget, setDeleteBuyerTarget] = useState<DatabaseBuyer | null>(null);
   const [blockTargetBuyer, setBlockTargetBuyer] = useState<DatabaseBuyer | null>(null);
   const [blockReasonInput, setBlockReasonInput] = useState('');
   const [restoreTargetBuyer, setRestoreTargetBuyer] = useState<DatabaseBuyer | null>(null);
 
-  const parkedGroups = useMemo(() => {
+  const toggleExpandParked = (usernameIg: string) => {
+    setExpandedParkedUsers((prev) => ({
+      ...prev,
+      [usernameIg]: !prev[usernameIg],
+    }));
+  };
+
+  const allParkedGroups = useMemo(() => {
     const groups = new Map<string, Transaksi[]>();
     db.transaksi.forEach((t) => {
       if (t.status_kirim === 'Parkir') {
@@ -85,7 +95,6 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
       }
     });
 
-    const q = searchQuery.trim().toLowerCase().replace(/^@/, '');
     return Array.from(groups.entries())
       .map(([username_ig, items]) => {
         const buyer = db.database_buyer.find((b) => b.username_ig === username_ig);
@@ -100,20 +109,23 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
           saldoOngkir: buyer?.saldo_ongkir_parkir ?? 0,
         };
       })
-      .filter((g) => {
-        if (!q) return true;
-        return (
-          g.username_ig.includes(q) ||
-          (g.buyer?.nama_penerima || '').toLowerCase().includes(q) ||
-          g.items.some((i) => i.nama_item.toLowerCase().includes(q))
-        );
-      })
       .sort((a, b) => b.items.length - a.items.length);
-  }, [db.transaksi, db.database_buyer, searchQuery]);
+  }, [db.transaksi, db.database_buyer]);
+
+  const parkedGroups = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase().replace(/^@/, '');
+    if (!q) return allParkedGroups;
+    return allParkedGroups.filter(
+      (g) =>
+        g.username_ig.includes(q) ||
+        (g.buyer?.nama_penerima || '').toLowerCase().includes(q) ||
+        g.items.some((i) => i.nama_item.toLowerCase().includes(q))
+    );
+  }, [allParkedGroups, searchQuery]);
 
   const shipTargetGroup = useMemo(
-    () => (shipTargetUser ? parkedGroups.find((g) => g.username_ig === shipTargetUser) || null : null),
-    [parkedGroups, shipTargetUser]
+    () => (shipTargetUser ? allParkedGroups.find((g) => g.username_ig === shipTargetUser) || null : null),
+    [allParkedGroups, shipTargetUser]
   );
 
   const shipLabelItems = useMemo<ShippingLabelItem[]>(() => {
@@ -127,8 +139,8 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
         qty: item.qty,
         harga_satuan: item.harga_satuan,
         subtotal: item.subtotal,
-        sourceLabel: `Parkir · ${originSale}`,
-        isParked: true,
+        sourceLabel: originSale,
+        isParked: false,
       };
     });
   }, [shipTargetGroup, db.agenda_sale]);
@@ -234,26 +246,26 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Sub-Tabs & Search */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex rounded-lg bg-slate-100 p-1 self-start">
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 xl:flex-row xl:items-center xl:justify-between">
+        <div className="inline-flex rounded-lg bg-slate-100 p-1 self-start shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab('parkir')}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
               activeTab === 'parkir'
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <Package className="h-3.5 w-3.5" />
-            Barang Parkir ({parkedGroups.length} Buyer)
+            Barang Parkir ({allParkedGroups.length} Buyer)
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('buyer')}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
               activeTab === 'buyer'
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
@@ -264,8 +276,8 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative flex-1 sm:w-64">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className="relative flex-1 min-w-[200px] sm:w-56 sm:flex-none">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
@@ -276,8 +288,19 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
               }
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm focus:border-blue-600 focus:bg-white focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-9 pr-8 text-xs sm:text-sm focus:border-blue-600 focus:bg-white focus:outline-none"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Hapus kata kunci pencarian"
+                title="Hapus pencarian"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
 
           {activeTab === 'buyer' && (
@@ -320,103 +343,211 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
         <div className="space-y-4">
           {parkedGroups.length === 0 ? (
             <div className="rounded-xl border border-slate-200 bg-white p-10 text-center">
-              <Package className="mx-auto h-9 w-9 text-slate-300" />
-              <p className="mt-3 text-base font-bold text-slate-800">
-                Tidak ada barang berstatus Parkir
-              </p>
-              <p className="mt-1 text-sm text-slate-500">
-                Barang yang diverifikasi dengan pilihan "Lunas &amp; Parkir" akan terkumpul rapi per
-                buyer di sini.
-              </p>
+              {allParkedGroups.length > 0 ? (
+                <>
+                  <Search className="mx-auto h-9 w-9 text-slate-300" />
+                  <p className="mt-3 text-base font-bold text-slate-800">
+                    Tidak ada barang parkir atau buyer yang cocok
+                  </p>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Kata kunci{' '}
+                    <span className="font-mono font-semibold text-slate-700">
+                      &quot;{searchQuery.trim()}&quot;
+                    </span>{' '}
+                    tidak ditemukan pada {allParkedGroups.length} buyer barang parkir.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 transition-colors"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Hapus Pencarian
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Package className="mx-auto h-9 w-9 text-slate-300" />
+                  <p className="mt-3 text-base font-bold text-slate-800">
+                    Tidak ada barang berstatus Parkir
+                  </p>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Barang yang diverifikasi dengan pilihan &quot;Lunas &amp; Parkir&quot; akan
+                    terkumpul rapi per buyer di sini.
+                  </p>
+                </>
+              )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              {parkedGroups.map((group) => (
-                <div
-                  key={group.username_ig}
-                  className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5"
-                >
-                  <div>
-                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-mono text-base font-bold text-slate-900">
-                            @{group.username_ig}
-                          </h3>
-                          {group.buyer?.nama_penerima && (
-                            <span className="text-xs font-medium text-slate-500">
-                              ({group.buyer.nama_penerima})
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-1 text-xs text-slate-500">
-                          {group.items.length} baris · {group.totalQty} pcs · Nilai{' '}
-                          <span className="font-mono font-semibold text-slate-800">
-                            {formatRupiah(group.totalNilai)}
-                          </span>
-                        </p>
-                      </div>
-
-                      <div className="text-right">
-                        <span className="block text-[11px] font-medium text-slate-500">
-                          Saldo Ongkir Parkir
-                        </span>
-                        <span className="font-mono text-sm font-bold text-emerald-700 tabular-nums">
-                          {formatRupiah(group.saldoOngkir)}
-                        </span>
-                      </div>
-                    </div>
-
-                    <ul className="mt-3 divide-y divide-slate-100">
-                      {group.items.map((item) => {
-                        const originSale =
-                          db.agenda_sale.find((s) => s.id_sale === item.id_sale)?.nama_sale ||
-                          item.id_sale;
-                        return (
-                          <li
-                            key={item.id_trx}
-                            className="flex items-center justify-between gap-3 py-2 text-xs"
+            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                      <th className="pl-3.5 pr-2 py-2.5 whitespace-nowrap">Buyer</th>
+                      <th className="px-2.5 py-2.5 whitespace-nowrap">Jumlah Item</th>
+                      <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Total Nilai</th>
+                      <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Saldo Ongkir</th>
+                      <th className="px-2.5 py-2.5 whitespace-nowrap">Kota / Lokasi Tujuan</th>
+                      <th className="sticky right-0 z-10 bg-slate-50 border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)]">
+                        Aksi
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {parkedGroups.map((group) => {
+                      const isExpanded = Boolean(expandedParkedUsers[group.username_ig]);
+                      return (
+                        <React.Fragment key={group.username_ig}>
+                          <tr
+                            onClick={() => toggleExpandParked(group.username_ig)}
+                            className={`group cursor-pointer transition-colors ${
+                              isExpanded ? 'bg-blue-50/40' : 'bg-white hover:bg-slate-50'
+                            }`}
                           >
-                            <div className="min-w-0">
-                              <p className="font-semibold text-slate-800 truncate">
-                                {item.nama_item}
-                              </p>
-                              <p className="text-slate-500">{originSale}</p>
-                            </div>
-                            <div className="text-right shrink-0 font-mono">
-                              <span className="font-semibold text-slate-700">{item.qty}x</span>
-                              <span className="mx-1.5 text-slate-300">·</span>
-                              <span className="font-bold text-slate-900">
-                                {formatRupiah(item.subtotal)}
+                            <td className="pl-3.5 pr-2 py-2.5 align-middle">
+                              <div className="flex items-center gap-2 min-w-[155px]">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleExpandParked(group.username_ig);
+                                  }}
+                                  aria-expanded={isExpanded}
+                                  aria-label={
+                                    isExpanded
+                                      ? `Tutup rincian barang @${group.username_ig}`
+                                      : `Lihat rincian barang @${group.username_ig}`
+                                  }
+                                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
+                                >
+                                  {isExpanded ? (
+                                    <ChevronDown className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <ChevronRight className="h-3.5 w-3.5" />
+                                  )}
+                                </button>
+                                <div className="min-w-0">
+                                  <p className="font-mono text-xs font-bold text-slate-900 truncate">
+                                    @{group.username_ig}
+                                  </p>
+                                  {group.buyer?.nama_penerima && (
+                                    <p className="text-[11px] text-slate-500 truncate max-w-[160px]">
+                                      {group.buyer.nama_penerima}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+
+                            <td className="px-2.5 py-2.5 align-middle whitespace-nowrap text-slate-700">
+                              <span className="font-semibold text-slate-900">
+                                {group.items.length} baris
+                              </span>{' '}
+                              <span className="text-slate-400">·</span>{' '}
+                              <span className="font-mono font-semibold">{group.totalQty} pcs</span>
+                            </td>
+
+                            <td className="px-2.5 py-2.5 text-right align-middle font-mono text-xs font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                              {formatRupiah(group.totalNilai)}
+                            </td>
+
+                            <td className="px-2.5 py-2.5 text-right align-middle font-mono text-xs font-bold tabular-nums whitespace-nowrap">
+                              <span
+                                className={
+                                  group.saldoOngkir > 0 ? 'text-emerald-700' : 'text-slate-400'
+                                }
+                              >
+                                {formatRupiah(group.saldoOngkir)}
                               </span>
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
+                            </td>
 
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3.5">
-                    {group.buyer?.kecamatan_kota ? (
-                      <p className="flex items-center gap-1 text-xs text-slate-500 truncate max-w-[240px]">
-                        <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                        <span className="truncate">{group.buyer.kecamatan_kota}</span>
-                      </p>
-                    ) : (
-                      <span className="text-xs text-amber-700">Alamat belum diisi</span>
-                    )}
+                            <td className="px-2.5 py-2.5 align-middle max-w-[190px]">
+                              {group.buyer?.kecamatan_kota ? (
+                                <span
+                                  className="inline-flex items-center gap-1 text-xs text-slate-600 truncate max-w-full"
+                                  title={group.buyer.kecamatan_kota}
+                                >
+                                  <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                                  <span className="truncate">{group.buyer.kecamatan_kota}</span>
+                                </span>
+                              ) : (
+                                <span className="text-[11px] font-medium text-amber-700 whitespace-nowrap">
+                                  Alamat belum diisi
+                                </span>
+                              )}
+                            </td>
 
-                    <button
-                      type="button"
-                      onClick={() => setShipTargetUser(group.username_ig)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <Truck className="h-3.5 w-3.5" />
-                      Proses Kirim Sekarang
-                    </button>
-                  </div>
-                </div>
-              ))}
+                            <td
+                              className={`sticky right-0 z-10 border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right align-middle whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)] transition-colors ${
+                                isExpanded
+                                  ? 'bg-blue-50/40'
+                                  : 'bg-white group-hover:bg-slate-50'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setShipTargetUser(group.username_ig);
+                                }}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 transition-colors whitespace-nowrap"
+                              >
+                                <Truck className="h-3.5 w-3.5" />
+                                Proses Kirim Sekarang
+                              </button>
+                            </td>
+                          </tr>
+
+                          {isExpanded && (
+                            <tr className="bg-slate-50/80">
+                              <td colSpan={6} className="px-4 py-3 border-t border-slate-100">
+                                <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+                                  <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-3 py-1.5 text-[11px] font-semibold text-slate-500">
+                                    <span>
+                                      Rincian Barang Parkir @{group.username_ig} ({group.items.length}{' '}
+                                      baris · {group.totalQty} pcs)
+                                    </span>
+                                    <span>Qty &amp; Subtotal</span>
+                                  </div>
+                                  <ul className="divide-y divide-slate-100">
+                                    {group.items.map((item, idx) => {
+                                      const originSale =
+                                        saleLookup.get(item.id_sale)?.nama_sale || item.id_sale;
+                                      return (
+                                        <li
+                                          key={item.id_trx}
+                                          className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
+                                        >
+                                          <div className="min-w-0">
+                                            <p className="font-semibold text-slate-800 truncate">
+                                              {idx + 1}. {item.nama_item}
+                                            </p>
+                                            <p className="text-[11px] text-slate-500">{originSale}</p>
+                                          </div>
+                                          <div className="text-right shrink-0 font-mono tabular-nums">
+                                            <span className="font-semibold text-slate-700">
+                                              {item.qty}x
+                                            </span>
+                                            <span className="mx-1.5 text-slate-300">·</span>
+                                            <span className="font-bold text-slate-900">
+                                              {formatRupiah(item.subtotal)}
+                                            </span>
+                                          </div>
+                                        </li>
+                                      );
+                                    })}
+                                  </ul>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>
@@ -424,35 +555,86 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
 
       {/* TAB 2: DATABASE BUYER */}
       {activeTab === 'buyer' && (
-        <div className="rounded-xl border border-slate-200 bg-white">
+        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
           {filteredBuyers.length === 0 ? (
             <div className="p-10 text-center">
-              <p className="text-sm font-medium text-slate-700">
-                Belum ada data buyer yang cocok.
-              </p>
-              <button
-                type="button"
-                onClick={openAddBuyer}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Tambah Buyer Baru
-              </button>
+              {db.database_buyer.length > 0 ? (
+                <>
+                  <Search className="mx-auto h-9 w-9 text-slate-300" />
+                  <p className="mt-3 text-base font-bold text-slate-800">
+                    {searchQuery.trim()
+                      ? 'Tidak ada buyer yang cocok dengan pencarian'
+                      : `Tidak ada buyer berstatus ${buyerStatusFilter}`}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-500">
+                    {searchQuery.trim() ? (
+                      <>
+                        Kata kunci{' '}
+                        <span className="font-mono font-semibold text-slate-700">
+                          &quot;{searchQuery.trim()}&quot;
+                        </span>{' '}
+                        tidak ditemukan di Database Buyer ({db.database_buyer.length} buyer
+                        {buyerStatusFilter !== 'all' ? `, filter status: ${buyerStatusFilter}` : ''}
+                        ).
+                      </>
+                    ) : (
+                      `Saat ini tidak ada buyer dengan status ${buyerStatusFilter} dari total ${db.database_buyer.length} buyer.`
+                    )}
+                  </p>
+                  <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                    {searchQuery.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 transition-colors"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        Hapus Pencarian
+                      </button>
+                    )}
+                    {buyerStatusFilter !== 'all' && (
+                      <button
+                        type="button"
+                        onClick={() => setBuyerStatusFilter('all')}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                      >
+                        Tampilkan Semua Status
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm font-medium text-slate-700">
+                    Belum ada data buyer di Database Buyer.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={openAddBuyer}
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Tambah Buyer Baru
+                  </button>
+                </>
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+              <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold text-slate-500">
-                    <th className="px-4 py-3">Username IG</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Nama Penerima &amp; WA</th>
-                    <th className="px-4 py-3">Alamat Tujuan</th>
-                    <th className="px-4 py-3 text-right">Saldo Ongkir Parkir</th>
-                    <th className="px-4 py-3 text-right">Aksi</th>
+                  <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                    <th className="pl-3.5 pr-2 py-2.5 whitespace-nowrap">Username IG</th>
+                    <th className="px-2 py-2.5 whitespace-nowrap">Status</th>
+                    <th className="px-2 py-2.5 whitespace-nowrap">Nama Penerima &amp; WA</th>
+                    <th className="px-2 py-2.5">Alamat Tujuan</th>
+                    <th className="px-2 py-2.5 text-right whitespace-nowrap">Saldo Ongkir</th>
+                    <th className="sticky right-0 z-10 bg-slate-50 border-l border-slate-100 pl-2 pr-3.5 py-2.5 text-right whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)]">
+                      Aksi
+                    </th>
                   </tr>
                 </thead>
-                    <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100">
                   {filteredBuyers.map((buyer) => {
                     const isBlocked = buyer.status_buyer === 'Blokir';
                     const parkedCount = db.transaksi.filter(
@@ -473,9 +655,13 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
                     return (
                       <tr
                         key={buyer.username_ig}
-                        className={isBlocked ? 'bg-rose-50/40 hover:bg-rose-50/70' : 'hover:bg-slate-50/70'}
+                        className={`group transition-colors ${
+                          isBlocked
+                            ? 'bg-rose-50 hover:bg-rose-100/70'
+                            : 'bg-white hover:bg-slate-50'
+                        }`}
                       >
-                        <td className="px-4 py-3.5 font-mono text-xs font-bold whitespace-nowrap align-top">
+                        <td className="pl-3.5 pr-2 py-2.5 font-mono text-xs font-bold whitespace-nowrap align-top">
                           <span className={isBlocked ? 'line-through text-rose-600' : 'text-slate-900'}>
                             @{buyer.username_ig}
                           </span>
@@ -485,14 +671,14 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
                             </p>
                           )}
                         </td>
-                        <td className="px-4 py-3.5 align-top max-w-xs">
+                        <td className="px-2 py-2.5 align-top min-w-[125px] max-w-[180px]">
                           <BuyerStatusBadge status={buyer.status_buyer} />
                           {isBlocked && (
                             <button
                               type="button"
                               onClick={() => setRestoreTargetBuyer(buyer)}
                               title="Klik untuk melihat detail alasan blokir & validasi pemulihan"
-                              className="mt-1.5 block w-full rounded-md border border-rose-200 bg-rose-50 px-2 py-1.5 text-left text-[11px] leading-snug text-rose-900 hover:bg-rose-100/70 transition-colors"
+                              className="mt-1.5 block w-full rounded-md border border-rose-200 bg-white/80 px-2 py-1 text-left text-[11px] leading-snug text-rose-900 hover:bg-rose-100 transition-colors"
                             >
                               <span className="font-bold block text-rose-800">Keterangan Blokir:</span>
                               <span className="line-clamp-2 text-rose-700">
@@ -502,18 +688,18 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
                             </button>
                           )}
                         </td>
-                        <td className="px-4 py-3.5 align-top">
+                        <td className="px-2 py-2.5 align-top min-w-[125px]">
                           <p className="font-semibold text-slate-800">
                             {buyer.nama_penerima || '-'}
                           </p>
-                          <p className="font-mono text-xs text-slate-500">{buyer.no_wa || '-'}</p>
+                          <p className="font-mono text-[11px] text-slate-500">{buyer.no_wa || '-'}</p>
                         </td>
-                        <td className="px-4 py-3.5 text-xs text-slate-600 max-w-md align-top">
+                        <td className="px-2 py-2.5 text-xs text-slate-600 min-w-[150px] max-w-[220px] align-top">
                           {[buyer.alamat_lengkap, buyer.kecamatan_kota, buyer.kode_pos]
                             .filter(Boolean)
                             .join(', ') || <span className="text-slate-400">Belum dilengkapi</span>}
                         </td>
-                        <td className="px-4 py-3.5 text-right font-mono text-xs font-bold tabular-nums whitespace-nowrap align-top">
+                        <td className="px-2 py-2.5 text-right font-mono text-xs font-bold tabular-nums whitespace-nowrap align-top">
                           <span
                             className={
                               buyer.saldo_ongkir_parkir > 0
@@ -524,13 +710,17 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
                             {formatRupiah(buyer.saldo_ongkir_parkir)}
                           </span>
                         </td>
-                        <td className="px-4 py-3.5 text-right whitespace-nowrap align-top">
-                          <div className="inline-flex items-center gap-1.5">
+                        <td
+                          className={`sticky right-0 z-10 border-l border-slate-100 pl-2 pr-3.5 py-2.5 text-right whitespace-nowrap align-top shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)] transition-colors ${
+                            isBlocked ? 'bg-rose-50' : 'bg-white group-hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="inline-flex items-center gap-1">
                             {isBlocked ? (
                               <button
                                 type="button"
                                 onClick={() => setRestoreTargetBuyer(buyer)}
-                                className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors"
+                                className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors"
                                 title="Lihat keterangan blokir & validasi pemulihan buyer"
                               >
                                 <RotateCcw className="h-3 w-3" />
@@ -737,7 +927,7 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
                   </label>
                   <textarea
                     rows={3}
-                    placeholder="Contoh: Batal / tidak bayar pesanan di Sale #50. Syarat pulihkan: lunasi tagihan atau DP komitmen."
+                    placeholder="Contoh: Batal / tidak bayar pesanan pada agenda sale sebelumnya. Syarat pulihkan: lunasi tagihan atau DP komitmen."
                     value={buyerDraft.alasan_blokir || ''}
                     onChange={(e) =>
                       setBuyerDraft({ ...buyerDraft, alasan_blokir: e.target.value })
@@ -782,6 +972,9 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
           initialReceiverPhone={shipTargetGroup.buyer?.no_wa || ''}
           initialReceiverAddress={shipReceiverAddress}
           items={shipLabelItems}
+          isCod={shipTargetGroup.items.some(
+            (i) => Boolean(i.is_cod) || i.ekspedisi?.trim().toUpperCase() === 'COD'
+          )}
           onConfirm={() => {
             onShipParkedBuyer(shipTargetGroup.username_ig);
             onToast(

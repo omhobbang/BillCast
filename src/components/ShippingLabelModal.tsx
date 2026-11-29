@@ -27,6 +27,7 @@ export interface ShippingLabelModalProps {
   initialReceiverPhone: string;
   initialReceiverAddress: string;
   items: ShippingLabelItem[];
+  isCod?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
   onToast: (type: 'success' | 'error' | 'info', text: string) => void;
@@ -45,6 +46,7 @@ export const ShippingLabelModal: React.FC<ShippingLabelModalProps> = ({
   initialReceiverPhone,
   initialReceiverAddress,
   items,
+  isCod = false,
   onConfirm,
   onCancel,
   onToast,
@@ -106,6 +108,7 @@ export const ShippingLabelModal: React.FC<ShippingLabelModalProps> = ({
         items,
         hidePrices,
         labelTitle,
+        isCod,
       });
       onToast('success', `Resi A6 tersimpan sebagai PDF (${fileName}).`);
     } catch {
@@ -132,12 +135,21 @@ export const ShippingLabelModal: React.FC<ShippingLabelModalProps> = ({
       </div>
 
       {/* Pengirim */}
-      <div className="border-b border-slate-300 py-2">
-        <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Pengirim</p>
-        <p className="text-xs font-extrabold text-slate-900">{senderName.trim() || '-'}</p>
-        <p className="font-mono text-[10px] text-slate-700">
-          WA Toko: {senderPhone.trim() || '-'}
-        </p>
+      <div className="flex items-stretch justify-between gap-2 border-b border-slate-300 py-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Pengirim</p>
+          <p className="text-xs font-extrabold text-slate-900">{senderName.trim() || '-'}</p>
+          <p className="font-mono text-[10px] text-slate-700">
+            WA Toko: {senderPhone.trim() || '-'}
+          </p>
+        </div>
+        {isCod && (
+          <div className="flex shrink-0 items-center justify-center rounded border-2 border-slate-900 px-2.5 leading-none">
+            <span className="text-[28px] font-black tracking-wider text-slate-950 leading-none">
+              COD
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Penerima */}

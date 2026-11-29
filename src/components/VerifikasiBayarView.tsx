@@ -1,5 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Ban, CheckCircle2, Package, Search, Truck, X } from 'lucide-react';
+import {
+  Ban,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Package,
+  Search,
+  Truck,
+  X,
+} from 'lucide-react';
 import { getSessionShipping } from '../storage/db';
 import { BillCastDatabase, Transaksi } from '../types';
 import { formatRupiah, formatTanggal, parseNumericInput } from '../utils/format';
@@ -32,11 +41,18 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
 }) => {
   const [saleFilter, setSaleFilter] = useState<string>('all');
   const [searchIg, setSearchIg] = useState('');
-  const [selectedKey, setSelectedKey] = useState<string>('');
-  const [ongkirInput, setOngkirInput] = useState('');
-  const [confirmBatalBuyer, setConfirmBatalBuyer] = useState(false);
+  const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
+  const [ongkirByKey, setOngkirByKey] = useState<Record<string, string>>({});
+  const [batalTargetKey, setBatalTargetKey] = useState<string | null>(null);
   const [batalReasonInput, setBatalReasonInput] = useState('');
-  const [showShippingLabelModal, setShowShippingLabelModal] = useState(false);
+  const [labelTargetKey, setLabelTargetKey] = useState<string | null>(null);
+
+  const toggleExpand = (key: string) => {
+    setExpandedKeys((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }));
+  };
 
   const saleNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -74,7 +90,7 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
     }
   }, [db.agenda_sale, saleFilter]);
 
-  const unpaidBuyers = useMemo(() => {
+  const allUnpaidBuyers = useMemo(() => {
     const groups = new Map<
       string,
       { id_sale: string; username_ig: string; items: Transaksi[] }
@@ -100,11 +116,11 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
       }
     });
 
-    const q = searchIg.trim().toLowerCase().replace(/^@/, '');
     return Array.from(groups.entries())
       .map(([key, group]) => {
         const buyer = db.database_buyer.find((b) => b.username_ig === group.username_ig);
         const subtotal = group.items.reduce((s, i) => s + i.subtotal, 0);
+        const totalQty = group.items.reduce((s, i) => s + i.qty, 0);
         const ongkirSesi = getSessionShipping(
           db.transaksi,
           group.id_sale,
@@ -115,6 +131,7 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
           (t) => t.username_ig === group.username_ig && t.status_kirim === 'Parkir'
         );
         const saleName = saleNameMap.get(group.id_sale) || group.id_sale;
+        const isCod = group.items.some((i) => Boolean(i.is_cod));
         return {
           key,
           id_sale: group.id_sale,
@@ -123,58 +140,64 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
           items: group.items,
           buyer,
           subtotal,
+          totalQty,
           ongkirSesi,
           oldParked,
+          isCod,
         };
-      })
-      .filter((b) => {
-        if (!q) return true;
-        return (
-          b.username_ig.includes(q) ||
-          b.saleName.toLowerCase().includes(q) ||
-          (b.buyer?.nama_penerima || '').toLowerCase().includes(q)
-        );
       })
       .sort((a, b) => {
         const bySale = a.id_sale.localeCompare(b.id_sale);
         return bySale !== 0 ? bySale : a.username_ig.localeCompare(b.username_ig);
       });
-  }, [db.transaksi, db.database_buyer, saleFilter, searchIg, saleNameMap]);
+  }, [db.transaksi, db.database_buyer, saleFilter, saleNameMap]);
 
-  useEffect(() => {
-    if (unpaidBuyers.length === 0) {
-      setSelectedKey('');
-      return;
-    }
-    if (!unpaidBuyers.some((b) => b.key === selectedKey)) {
-      setSelectedKey(unpaidBuyers[0].key);
-    }
-  }, [unpaidBuyers, selectedKey]);
+  const unpaidBuyers = useMemo(() => {
+    const q = searchIg.trim().toLowerCase().replace(/^@/, '');
+    if (!q) return allUnpaidBuyers;
+    return allUnpaidBuyers.filter(
+      (b) =>
+        b.username_ig.includes(q) ||
+        b.saleName.toLowerCase().includes(q) ||
+        (b.buyer?.nama_penerima || '').toLowerCase().includes(q)
+    );
+  }, [allUnpaidBuyers, searchIg]);
 
-  const currentBuyer = useMemo(
-    () => unpaidBuyers.find((b) => b.key === selectedKey) || null,
-    [unpaidBuyers, selectedKey]
+  type UnpaidBuyerRow = (typeof allUnpaidBuyers)[number];
+
+  const getOngkirStringForBuyer = (b: UnpaidBuyerRow) => {
+    if (Object.prototype.hasOwnProperty.call(ongkirByKey, b.key)) {
+      return ongkirByKey[b.key];
+    }
+    return b.ongkirSesi > 0 ? String(b.ongkirSesi) : '0';
+  };
+
+  const getNumericOngkirForBuyer = (b: UnpaidBuyerRow) => {
+    return parseNumericInput(getOngkirStringForBuyer(b));
+  };
+
+  const batalTargetBuyer = useMemo(
+    () => (batalTargetKey ? allUnpaidBuyers.find((b) => b.key === batalTargetKey) || null : null),
+    [allUnpaidBuyers, batalTargetKey]
   );
 
-  useEffect(() => {
-    if (currentBuyer) {
-      setOngkirInput(currentBuyer.ongkirSesi > 0 ? String(currentBuyer.ongkirSesi) : '0');
-    }
-    setShowShippingLabelModal(false);
-  }, [currentBuyer?.key]);
+  const labelTargetBuyer = useMemo(
+    () => (labelTargetKey ? allUnpaidBuyers.find((b) => b.key === labelTargetKey) || null : null),
+    [allUnpaidBuyers, labelTargetKey]
+  );
 
   const shippingLabelItems = useMemo<ShippingLabelItem[]>(() => {
-    if (!currentBuyer) return [];
-    const currentItems: ShippingLabelItem[] = currentBuyer.items.map((item) => ({
+    if (!labelTargetBuyer) return [];
+    const currentItems: ShippingLabelItem[] = labelTargetBuyer.items.map((item) => ({
       id_trx: item.id_trx,
       nama_item: item.nama_item,
       qty: item.qty,
       harga_satuan: item.harga_satuan,
       subtotal: item.subtotal,
-      sourceLabel: currentBuyer.saleName,
+      sourceLabel: labelTargetBuyer.saleName,
       isParked: false,
     }));
-    const parkedItems: ShippingLabelItem[] = currentBuyer.oldParked.map((item) => {
+    const parkedItems: ShippingLabelItem[] = labelTargetBuyer.oldParked.map((item) => {
       const originName = saleNameMap.get(item.id_sale) || item.id_sale;
       return {
         id_trx: item.id_trx,
@@ -187,28 +210,25 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
       };
     });
     return [...currentItems, ...parkedItems];
-  }, [currentBuyer, saleNameMap]);
+  }, [labelTargetBuyer, saleNameMap]);
 
   const receiverFullAddress = useMemo(() => {
-    if (!currentBuyer?.buyer) return '';
+    if (!labelTargetBuyer?.buyer) return '';
     return [
-      currentBuyer.buyer.alamat_lengkap,
-      currentBuyer.buyer.kecamatan_kota,
-      currentBuyer.buyer.kode_pos,
+      labelTargetBuyer.buyer.alamat_lengkap,
+      labelTargetBuyer.buyer.kecamatan_kota,
+      labelTargetBuyer.buyer.kode_pos,
     ]
       .filter(Boolean)
       .join(', ');
-  }, [currentBuyer]);
+  }, [labelTargetBuyer]);
 
-  const numericOngkir = parseNumericInput(ongkirInput);
-  const saldoOngkirParkir = currentBuyer?.buyer?.saldo_ongkir_parkir ?? 0;
-
-  const handleConfirmParkir = () => {
-    if (!currentBuyer) return;
-    onVerifyParkir(currentBuyer.id_sale, currentBuyer.username_ig, numericOngkir);
+  const handleConfirmParkir = (b: UnpaidBuyerRow) => {
+    const numericOngkir = getNumericOngkirForBuyer(b);
+    onVerifyParkir(b.id_sale, b.username_ig, numericOngkir);
     onToast(
       'success',
-      `@${currentBuyer.username_ig} Lunas & Parkir! ${
+      `@${b.username_ig} Lunas & Parkir! ${
         numericOngkir > 0
           ? `Saldo ongkir parkir bertambah ${formatRupiah(numericOngkir)}.`
           : ''
@@ -216,27 +236,40 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
     );
   };
 
-  const handleConfirmKirim = () => {
-    if (!currentBuyer) return;
-    const hasOldParked = currentBuyer.oldParked.length > 0;
-    onVerifyKirim(currentBuyer.id_sale, currentBuyer.username_ig, numericOngkir, true);
+  const handleConfirmKirim = (b: UnpaidBuyerRow) => {
+    const numericOngkir = getNumericOngkirForBuyer(b);
+    const hasOldParked = b.oldParked.length > 0;
+    onVerifyKirim(b.id_sale, b.username_ig, numericOngkir, true);
     onToast(
       'success',
       hasOldParked
-        ? `@${currentBuyer.username_ig} Lunas & Kirim! ${currentBuyer.oldParked.length} barang parkir lama ikut digabung kirim & saldo ongkir di-reset Rp 0.`
-        : `@${currentBuyer.username_ig} Lunas & Kirim untuk sesi ini!`
+        ? `@${b.username_ig} Lunas & Kirim! ${b.oldParked.length} barang parkir lama ikut digabung kirim & saldo ongkir di-reset Rp 0.`
+        : `@${b.username_ig} Lunas & Kirim untuk sesi ini!`
     );
+  };
+
+  const openBatalModal = (b: UnpaidBuyerRow) => {
+    const numericOngkir = getNumericOngkirForBuyer(b);
+    const itemListText = b.items
+      .map((i) => `${i.nama_item}${i.qty > 1 ? ` (${i.qty}x)` : ''}`)
+      .join(', ');
+    setBatalReasonInput(
+      `Batal / tidak bayar pesanan di ${b.saleName} (${itemListText} · ${formatRupiah(
+        b.subtotal + numericOngkir
+      )}).`
+    );
+    setBatalTargetKey(b.key);
   };
 
   const selectedSpecificSaleName =
     saleFilter !== 'all' ? saleNameMap.get(saleFilter) || selectedSaleId : '';
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Header & Search */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-3">
-          <label htmlFor="verif-sale-select" className="text-xs font-semibold text-slate-500">
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <label htmlFor="verif-sale-select" className="text-xs font-semibold text-slate-500 shrink-0">
             Agenda Sale:
           </label>
           <select
@@ -249,7 +282,7 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
                 onSelectSaleId(val);
               }
             }}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:border-blue-600 focus:outline-none"
+            className="w-full sm:w-auto max-w-full sm:max-w-[340px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 focus:border-blue-600 focus:outline-none"
           >
             <option value="all">
               Semua Agenda Sale ({totalUnpaidAllSales} belum bayar)
@@ -267,23 +300,57 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
           </select>
         </div>
 
-        <div className="relative w-full sm:w-72">
+        <div className="relative w-full sm:w-64 shrink-0">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
             placeholder="Pencarian cepat @username_ig..."
             value={searchIg}
             onChange={(e) => setSearchIg(e.target.value)}
-            className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm focus:border-blue-600 focus:bg-white focus:outline-none"
+            className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-9 pr-8 text-xs sm:text-sm focus:border-blue-600 focus:bg-white focus:outline-none"
           />
+          {searchIg && (
+            <button
+              type="button"
+              onClick={() => setSearchIg('')}
+              aria-label="Hapus kata kunci pencarian"
+              title="Hapus pencarian"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
       {unpaidBuyers.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-10 text-center">
-          <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-600" />
-          {saleFilter !== 'all' && totalUnpaidAllSales > 0 ? (
+          {allUnpaidBuyers.length > 0 ? (
             <>
+              <Search className="mx-auto h-9 w-9 text-slate-300" />
+              <p className="mt-3 text-base font-bold text-slate-900">
+                Tidak Ada Buyer yang Cocok dengan Pencarian
+              </p>
+              <p className="mt-1 text-sm text-slate-500">
+                Kata kunci{' '}
+                <span className="font-mono font-semibold text-slate-700">
+                  &quot;{searchIg.trim()}&quot;
+                </span>{' '}
+                tidak ditemukan pada {allUnpaidBuyers.length} antrean Belum Bayar
+                {saleFilter !== 'all' ? ` di ${selectedSpecificSaleName}` : ''}.
+              </p>
+              <button
+                type="button"
+                onClick={() => setSearchIg('')}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 transition-colors"
+              >
+                <X className="h-3.5 w-3.5" />
+                Hapus Pencarian
+              </button>
+            </>
+          ) : saleFilter !== 'all' && totalUnpaidAllSales > 0 ? (
+            <>
+              <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-600" />
               <p className="mt-3 text-base font-bold text-slate-900">
                 Tidak Ada Antrean Belum Bayar di {selectedSpecificSaleName}
               </p>
@@ -301,265 +368,395 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
             </>
           ) : (
             <>
+              <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-600" />
               <p className="mt-3 text-base font-bold text-slate-900">
                 Semua Pembeli Sudah Terverifikasi Lunas
               </p>
               <p className="mt-1 text-sm text-slate-500">
-                Tidak ada antrean Belum Bayar yang cocok pada agenda sale ini.
+                Tidak ada antrean Belum Bayar pada agenda sale ini.
               </p>
             </>
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Buyer List */}
-          <aside className="rounded-xl border border-slate-200 bg-white lg:col-span-4">
-            <div className="border-b border-slate-100 px-4 py-3">
-              <h2 className="text-xs font-bold text-slate-500">
-                ANTREAN VERIFIKASI ({unpaidBuyers.length} SESI BUYER)
-              </h2>
-            </div>
-            <div className="divide-y divide-slate-100 max-h-[580px] overflow-y-auto">
-              {unpaidBuyers.map((b) => {
-                const isSelected = b.key === selectedKey;
-                return (
-                  <button
-                    key={b.key}
-                    type="button"
-                    onClick={() => setSelectedKey(b.key)}
-                    className={`w-full px-4 py-3.5 text-left transition-colors ${
-                      isSelected ? 'bg-blue-50/80' : 'hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`font-mono text-sm font-bold ${
-                          isSelected ? 'text-blue-800' : 'text-slate-900'
+        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <div className="flex items-center justify-between border-b border-slate-100 px-3.5 py-2.5">
+            <h2 className="text-xs font-bold text-slate-500">
+              ANTREAN VERIFIKASI ({unpaidBuyers.length} SESI BUYER)
+            </h2>
+            <span className="text-[11px] text-slate-400 hidden sm:inline">
+              Klik baris untuk lihat rincian item &amp; ubah ongkir
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                  <th className="pl-3.5 pr-2 py-2.5 whitespace-nowrap">Buyer &amp; Agenda</th>
+                  <th className="px-2.5 py-2.5 whitespace-nowrap">Ringkasan &amp; Status</th>
+                  <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Total Tagihan</th>
+                  <th className="sticky right-0 z-10 bg-slate-50 border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)]">
+                    Aksi
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {unpaidBuyers.map((b) => {
+                  const isExpanded = Boolean(expandedKeys[b.key]);
+                  const ongkirInputVal = getOngkirStringForBuyer(b);
+                  const numericOngkir = getNumericOngkirForBuyer(b);
+                  const saldoOngkirParkir = b.buyer?.saldo_ongkir_parkir ?? 0;
+                  const totalTagihan = b.subtotal + numericOngkir;
+
+                  return (
+                    <React.Fragment key={b.key}>
+                      <tr
+                        onClick={() => toggleExpand(b.key)}
+                        className={`group cursor-pointer transition-colors ${
+                          isExpanded ? 'bg-blue-50/40' : 'bg-white hover:bg-slate-50'
                         }`}
                       >
-                        @{b.username_ig}
-                      </span>
-                      <span className="font-mono text-xs font-bold text-rose-700 tabular-nums">
-                        {formatRupiah(b.subtotal + b.ongkirSesi)}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-[11px] font-semibold text-blue-700 truncate">
-                      {b.saleName}
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      {b.items.length} item sesi ini · Ongkir sesi {formatRupiah(b.ongkirSesi)}
-                    </p>
-                    {b.oldParked.length > 0 && (
-                      <p className="mt-1 text-[11px] font-semibold text-amber-700">
-                        + {b.oldParked.length} barang parkir lama (saldo{' '}
-                        {formatRupiah(b.buyer?.saldo_ongkir_parkir || 0)})
-                      </p>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </aside>
+                        {/* Buyer & Agenda */}
+                        <td className="pl-3.5 pr-2 py-2.5 align-middle">
+                          <div className="flex items-center gap-2 min-w-[180px]">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleExpand(b.key);
+                              }}
+                              aria-expanded={isExpanded}
+                              aria-label={
+                                isExpanded
+                                  ? `Tutup rincian verifikasi @${b.username_ig}`
+                                  : `Buka rincian verifikasi @${b.username_ig}`
+                              }
+                              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
+                            >
+                              {isExpanded ? (
+                                <ChevronDown className="h-3.5 w-3.5" />
+                              ) : (
+                                <ChevronRight className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono text-xs font-bold text-slate-900 truncate">
+                                  @{b.username_ig}
+                                </span>
+                                {b.buyer?.nama_penerima && (
+                                  <span className="text-[11px] text-slate-500 truncate max-w-[130px]">
+                                    · {b.buyer.nama_penerima}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] font-semibold text-blue-700 truncate max-w-[220px]">
+                                {b.saleName}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
 
-          {/* Verification Detail & 3 Decision Buttons */}
-          {currentBuyer && (
-            <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-8 space-y-6">
-              <div className="flex flex-col gap-2 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-xs font-semibold text-slate-500">
-                    VERIFIKASI PEMBAYARAN ·{' '}
-                    <span className="text-blue-700">{currentBuyer.saleName}</span>
-                  </p>
-                  <h3 className="mt-0.5 font-mono text-xl font-bold text-slate-900">
-                    @{currentBuyer.username_ig}
-                    {currentBuyer.buyer?.nama_penerima && (
-                      <span className="ml-2 font-sans text-sm font-medium text-slate-600">
-                        ({currentBuyer.buyer.nama_penerima})
-                      </span>
-                    )}
-                  </h3>
-                </div>
-                <div className="text-left sm:text-right">
-                  <p className="text-xs text-slate-500">Total Transfer Diharapkan</p>
-                  <p className="font-mono text-2xl font-bold text-blue-700 tabular-nums">
-                    {formatRupiah(currentBuyer.subtotal + numericOngkir)}
-                  </p>
-                </div>
-              </div>
+                        {/* Ringkasan & Status */}
+                        <td className="px-2.5 py-2.5 align-middle">
+                          <div className="flex flex-wrap items-center gap-1.5 min-w-[200px]">
+                            <span className="inline-flex items-center rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 whitespace-nowrap">
+                              Belum Bayar
+                            </span>
+                            {b.isCod && (
+                              <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 whitespace-nowrap">
+                                COD
+                              </span>
+                            )}
+                            <span className="text-[11px] text-slate-600 whitespace-nowrap">
+                              <span className="font-semibold text-slate-800">
+                                {b.items.length} baris
+                              </span>{' '}
+                              · {b.totalQty} pcs · Ongkir{' '}
+                              <span className="font-mono font-semibold text-slate-800">
+                                {formatRupiah(numericOngkir)}
+                              </span>
+                            </span>
+                            {b.oldParked.length > 0 && (
+                              <span className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 whitespace-nowrap">
+                                +{b.oldParked.length} parkir lama (saldo{' '}
+                                {formatRupiah(saldoOngkirParkir)})
+                              </span>
+                            )}
+                          </div>
+                        </td>
 
-              {/* Current Session Items */}
-              <div>
-                <h4 className="text-sm font-bold text-slate-900 mb-2.5">
-                  Ringkasan Item Sesi Ini ({currentBuyer.items.length} item)
-                </h4>
-                <div className="overflow-x-auto rounded-lg border border-slate-200">
-                  <table className="w-full text-left text-sm">
-                    <thead>
-                      <tr className="border-b border-slate-100 bg-slate-50 text-xs font-semibold text-slate-500">
-                        <th className="px-4 py-2.5">Item</th>
-                        <th className="px-3 py-2.5 text-right">Qty</th>
-                        <th className="px-4 py-2.5 text-right">Harga</th>
-                        <th className="px-4 py-2.5 text-right">Subtotal</th>
+                        {/* Total Tagihan */}
+                        <td className="px-2.5 py-2.5 text-right align-middle whitespace-nowrap">
+                          <p className="font-mono text-sm font-bold text-blue-700 tabular-nums">
+                            {formatRupiah(totalTagihan)}
+                          </p>
+                          <p className="text-[11px] text-slate-500 font-mono tabular-nums">
+                            Barang {formatRupiah(b.subtotal)}
+                          </p>
+                        </td>
+
+                        {/* Sticky Row Actions */}
+                        <td
+                          onClick={(e) => e.stopPropagation()}
+                          className={`sticky right-0 z-10 border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right align-middle whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)] transition-colors ${
+                            isExpanded ? 'bg-blue-50/40' : 'bg-white group-hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleConfirmParkir(b);
+                              }}
+                              title="Opsi 1: Lunas & Parkir (Keep Barang)"
+                              className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-900 hover:bg-amber-100 transition-colors whitespace-nowrap"
+                            >
+                              <Package className="h-3.5 w-3.5 shrink-0" />
+                              Parkir
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setLabelTargetKey(b.key);
+                              }}
+                              title="Opsi 2: Lunas & Kirim Sekarang"
+                              className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-blue-800 transition-colors whitespace-nowrap"
+                            >
+                              <Truck className="h-3.5 w-3.5 shrink-0" />
+                              Kirim
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openBatalModal(b);
+                              }}
+                              title="Opsi 3: Tandai Batal (Tidak Bayar & Blokir Buyer)"
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-800 hover:bg-rose-100 transition-colors whitespace-nowrap"
+                            >
+                              <Ban className="h-3.5 w-3.5 shrink-0" />
+                              Batal
+                            </button>
+                          </div>
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {currentBuyer.items.map((item) => (
-                        <tr key={item.id_trx}>
-                          <td className="px-4 py-2.5 font-medium text-slate-800">
-                            {item.nama_item}
-                          </td>
-                          <td className="px-3 py-2.5 text-right font-mono text-xs tabular-nums">
-                            {item.qty}
-                          </td>
-                          <td className="px-4 py-2.5 text-right font-mono text-xs text-slate-600 tabular-nums">
-                            {formatRupiah(item.harga_satuan)}
-                          </td>
-                          <td className="px-4 py-2.5 text-right font-mono text-xs font-bold text-slate-900 tabular-nums">
-                            {formatRupiah(item.subtotal)}
+
+                      {/* Expanded Verification Detail */}
+                      {isExpanded && (
+                        <tr className="bg-slate-50/80">
+                          <td colSpan={4} className="p-3 sm:p-4 border-t border-slate-100">
+                            <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+                              <div className="flex flex-col gap-2 border-b border-slate-100 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
+                                <div className="min-w-0">
+                                  <p className="text-xs font-semibold text-slate-500">
+                                    VERIFIKASI PEMBAYARAN ·{' '}
+                                    <span className="text-blue-700">{b.saleName}</span>
+                                  </p>
+                                  <h3 className="mt-0.5 font-mono text-lg font-bold text-slate-900">
+                                    @{b.username_ig}
+                                    {b.buyer?.nama_penerima && (
+                                      <span className="ml-2 font-sans text-sm font-medium text-slate-600">
+                                        ({b.buyer.nama_penerima})
+                                      </span>
+                                    )}
+                                  </h3>
+                                </div>
+                                <div className="text-left sm:text-right shrink-0">
+                                  <p className="text-xs text-slate-500">Total Transfer Diharapkan</p>
+                                  <p className="font-mono text-xl font-bold text-blue-700 tabular-nums">
+                                    {formatRupiah(totalTagihan)}
+                                  </p>
+                                </div>
+                              </div>
+
+                              {/* Current Session Items */}
+                              <div>
+                                <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wide mb-2">
+                                  Ringkasan Item Sesi Ini ({b.items.length} item)
+                                </h4>
+                                <div className="overflow-x-auto rounded-lg border border-slate-200">
+                                  <table className="w-full text-left text-xs">
+                                    <thead>
+                                      <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                                        <th className="px-3 py-2">Item</th>
+                                        <th className="px-2.5 py-2 text-right">Qty</th>
+                                        <th className="px-3 py-2 text-right">Harga</th>
+                                        <th className="px-3 py-2 text-right">Subtotal</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                      {b.items.map((item) => (
+                                        <tr key={item.id_trx}>
+                                          <td className="px-3 py-2 font-medium text-slate-800">
+                                            {item.nama_item}
+                                          </td>
+                                          <td className="px-2.5 py-2 text-right font-mono text-xs tabular-nums">
+                                            {item.qty}
+                                          </td>
+                                          <td className="px-3 py-2 text-right font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                                            {formatRupiah(item.harga_satuan)}
+                                          </td>
+                                          <td className="px-3 py-2 text-right font-mono text-xs font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                                            {formatRupiah(item.subtotal)}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+
+                              {/* Ongkir Confirmation */}
+                              <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3.5 sm:grid-cols-2 sm:items-center">
+                                <div>
+                                  <label
+                                    htmlFor={`verif-ongkir-${b.key}`}
+                                    className="block text-xs font-bold text-slate-700 mb-1"
+                                  >
+                                    Nominal Ongkir yang Dibayar Sesi Ini
+                                  </label>
+                                  <input
+                                    id={`verif-ongkir-${b.key}`}
+                                    type="text"
+                                    inputMode="numeric"
+                                    value={ongkirInputVal}
+                                    onChange={(e) =>
+                                      setOngkirByKey((prev) => ({
+                                        ...prev,
+                                        [b.key]: e.target.value.replace(/[^\d]/g, ''),
+                                      }))
+                                    }
+                                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-sm font-bold text-slate-900 tabular-nums focus:border-blue-600 focus:outline-none"
+                                  />
+                                </div>
+                                <div className="text-xs text-slate-600 space-y-1">
+                                  <p>
+                                    Subtotal barang sesi ini:{' '}
+                                    <span className="font-mono font-bold text-slate-900">
+                                      {formatRupiah(b.subtotal)}
+                                    </span>
+                                  </p>
+                                  <p>
+                                    Saldo ongkir parkir tersimpan saat ini:{' '}
+                                    <span className="font-mono font-bold text-emerald-700">
+                                      {formatRupiah(saldoOngkirParkir)}
+                                    </span>
+                                  </p>
+                                </div>
+                              </div>
+
+                              {/* Existing Parked Items */}
+                              {b.oldParked.length > 0 && (
+                                <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-3.5 space-y-2.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-bold text-amber-900">
+                                      Barang Parkir Lama Milik @{b.username_ig} (
+                                      {b.oldParked.length} item)
+                                    </span>
+                                    <span className="font-mono text-xs font-semibold text-amber-800">
+                                      Saldo Ongkir: {formatRupiah(saldoOngkirParkir)}
+                                    </span>
+                                  </div>
+                                  <ul className="space-y-1 text-xs text-amber-950">
+                                    {b.oldParked.map((p) => {
+                                      const originName =
+                                        db.agenda_sale.find((s) => s.id_sale === p.id_sale)?.nama_sale ||
+                                        p.id_sale;
+                                      return (
+                                        <li
+                                          key={p.id_trx}
+                                          className="flex items-center justify-between gap-2"
+                                        >
+                                          <span>
+                                            • {p.nama_item} ({p.qty}x)
+                                          </span>
+                                          <span className="text-amber-700 shrink-0">{originName}</span>
+                                        </li>
+                                      );
+                                    })}
+                                  </ul>
+                                  <p className="pt-1 text-[11px] font-medium text-amber-800">
+                                    Semua barang parkir di atas otomatis ikut dikirim bersama sesi ini
+                                    saat memilih{' '}
+                                    <span className="font-bold">Opsi 2: Lunas &amp; Kirim Sekarang</span>.
+                                  </p>
+                                </div>
+                              )}
+
+                              {/* 3 Main Decision Buttons */}
+                              <div className="space-y-2.5 pt-1">
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleConfirmParkir(b)}
+                                    className="flex flex-col items-start gap-1 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-left hover:bg-amber-100 transition-colors"
+                                  >
+                                    <div className="flex items-center gap-2 text-amber-900 font-bold text-sm">
+                                      <Package className="h-4 w-4 shrink-0" />
+                                      Opsi 1: Lunas &amp; Parkir (Keep Barang)
+                                    </div>
+                                    <p className="text-xs text-amber-800">
+                                      Item sesi ini jadi Lunas &amp; Parkir. Ongkir sesi (
+                                      {formatRupiah(numericOngkir)}) diakumulasi ke saldo ongkir parkir
+                                      buyer.
+                                    </p>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => setLabelTargetKey(b.key)}
+                                    className="flex flex-col items-start gap-1 rounded-xl bg-blue-700 p-3.5 text-left text-white hover:bg-blue-800 transition-colors"
+                                  >
+                                    <div className="flex items-center gap-2 font-bold text-sm">
+                                      <Truck className="h-4 w-4 shrink-0" />
+                                      Opsi 2: Lunas &amp; Kirim Sekarang
+                                    </div>
+                                    <p className="text-xs text-blue-100">
+                                      {b.oldParked.length > 0
+                                        ? `Kirim item sesi ini + ${b.oldParked.length} barang parkir lama, lalu reset saldo ongkir ke Rp 0.`
+                                        : 'Tandai seluruh item sesi ini Lunas & Kirim pada agenda sale ini.'}
+                                    </p>
+                                  </button>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => openBatalModal(b)}
+                                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50/70 px-4 py-3 text-left hover:bg-rose-100/80 transition-colors"
+                                >
+                                  <div>
+                                    <div className="flex items-center gap-2 text-rose-800 font-bold text-sm">
+                                      <Ban className="h-4 w-4" />
+                                      Opsi 3: Tandai Batal (Tidak Bayar &amp; Blokir Buyer)
+                                    </div>
+                                    <p className="mt-0.5 text-xs text-rose-700">
+                                      Batalkan semua tagihan sesi ini karena buyer tidak bayar dan masukkan @
+                                      {b.username_ig} ke daftar blokir beserta catatan alasannya.
+                                    </p>
+                                  </div>
+                                </button>
+                              </div>
+                            </div>
                           </td>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Ongkir Confirmation */}
-              <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 sm:items-center">
-                <div>
-                  <label
-                    htmlFor="verif-ongkir"
-                    className="block text-xs font-bold text-slate-700 mb-1"
-                  >
-                    Nominal Ongkir yang Dibayar Sesi Ini
-                  </label>
-                  <input
-                    id="verif-ongkir"
-                    type="text"
-                    inputMode="numeric"
-                    value={ongkirInput}
-                    onChange={(e) => setOngkirInput(e.target.value.replace(/[^\d]/g, ''))}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm font-bold text-slate-900 tabular-nums focus:border-blue-600 focus:outline-none"
-                  />
-                </div>
-                <div className="text-xs text-slate-600 space-y-1">
-                  <p>
-                    Subtotal barang sesi ini:{' '}
-                    <span className="font-mono font-bold text-slate-900">
-                      {formatRupiah(currentBuyer.subtotal)}
-                    </span>
-                  </p>
-                  <p>
-                    Saldo ongkir parkir tersimpan saat ini:{' '}
-                    <span className="font-mono font-bold text-emerald-700">
-                      {formatRupiah(saldoOngkirParkir)}
-                    </span>
-                  </p>
-                </div>
-              </div>
-
-              {/* Existing Parked Items */}
-              {currentBuyer.oldParked.length > 0 && (
-                <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-amber-900">
-                      Barang Parkir Lama Milik @{currentBuyer.username_ig} (
-                      {currentBuyer.oldParked.length} item)
-                    </span>
-                    <span className="font-mono text-xs font-semibold text-amber-800">
-                      Saldo Ongkir: {formatRupiah(saldoOngkirParkir)}
-                    </span>
-                  </div>
-                  <ul className="space-y-1 text-xs text-amber-950">
-                    {currentBuyer.oldParked.map((p) => {
-                      const originName =
-                        db.agenda_sale.find((s) => s.id_sale === p.id_sale)?.nama_sale || p.id_sale;
-                      return (
-                        <li key={p.id_trx} className="flex items-center justify-between gap-2">
-                          <span>
-                            • {p.nama_item} ({p.qty}x)
-                          </span>
-                          <span className="text-amber-700 shrink-0">{originName}</span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  <p className="pt-1 text-[11px] font-medium text-amber-800">
-                    Semua barang parkir di atas otomatis ikut dikirim bersama sesi ini saat memilih{' '}
-                    <span className="font-bold">Opsi 2: Lunas &amp; Kirim Sekarang</span>.
-                  </p>
-                </div>
-              )}
-
-              {/* 3 Main Decision Buttons */}
-              <div className="space-y-3 pt-2">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    onClick={handleConfirmParkir}
-                    className="flex flex-col items-start gap-1 rounded-xl border border-amber-300 bg-amber-50 p-4 text-left hover:bg-amber-100 transition-colors"
-                  >
-                    <div className="flex items-center gap-2 text-amber-900 font-bold text-sm">
-                      <Package className="h-4 w-4" />
-                      Opsi 1: Lunas &amp; Parkir (Keep Barang)
-                    </div>
-                    <p className="text-xs text-amber-800">
-                      Item sesi ini jadi Lunas &amp; Parkir. Ongkir sesi (
-                      {formatRupiah(numericOngkir)}) diakumulasi ke saldo ongkir parkir buyer.
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowShippingLabelModal(true)}
-                    className="flex flex-col items-start gap-1 rounded-xl bg-blue-700 p-4 text-left text-white hover:bg-blue-800 transition-colors"
-                  >
-                    <div className="flex items-center gap-2 font-bold text-sm">
-                      <Truck className="h-4 w-4" />
-                      Opsi 2: Lunas &amp; Kirim Sekarang
-                    </div>
-                    <p className="text-xs text-blue-100">
-                      {currentBuyer.oldParked.length > 0
-                        ? `Kirim item sesi ini + ${currentBuyer.oldParked.length} barang parkir lama, lalu reset saldo ongkir ke Rp 0.`
-                        : 'Tandai seluruh item sesi ini Lunas & Kirim pada agenda sale ini.'}
-                    </p>
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const itemListText = currentBuyer.items
-                      .map((i) => `${i.nama_item}${i.qty > 1 ? ` (${i.qty}x)` : ''}`)
-                      .join(', ');
-                    setBatalReasonInput(
-                      `Batal / tidak bayar pesanan di ${currentBuyer.saleName} (${itemListText} · ${formatRupiah(
-                        currentBuyer.subtotal + numericOngkir
-                      )}).`
-                    );
-                    setConfirmBatalBuyer(true);
-                  }}
-                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50/70 px-4 py-3 text-left hover:bg-rose-100/80 transition-colors"
-                >
-                  <div>
-                    <div className="flex items-center gap-2 text-rose-800 font-bold text-sm">
-                      <Ban className="h-4 w-4" />
-                      Opsi 3: Tandai Batal (Tidak Bayar &amp; Blokir Buyer)
-                    </div>
-                    <p className="mt-0.5 text-xs text-rose-700">
-                      Batalkan semua tagihan sesi ini karena buyer tidak bayar dan masukkan @
-                      {currentBuyer.username_ig} ke daftar blokir beserta catatan alasannya.
-                    </p>
-                  </div>
-                </button>
-              </div>
-            </div>
-          )}
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
       {/* Confirm Cancel & Blacklist Buyer with Reason */}
-      {confirmBatalBuyer && currentBuyer && (
+      {batalTargetBuyer && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]"
           role="dialog"
@@ -570,17 +767,17 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h3 id="batal-modal-title" className="text-base font-bold text-slate-900">
-                  Tandai Batal &amp; Blokir @{currentBuyer.username_ig}?
+                  Tandai Batal &amp; Blokir @{batalTargetBuyer.username_ig}?
                 </h3>
                 <p className="mt-1 text-xs text-slate-600">
-                  Seluruh {currentBuyer.items.length} item pada{' '}
-                  <span className="font-semibold text-slate-800">{currentBuyer.saleName}</span>{' '}
+                  Seluruh {batalTargetBuyer.items.length} item pada{' '}
+                  <span className="font-semibold text-slate-800">{batalTargetBuyer.saleName}</span>{' '}
                   akan ditandai Batal dan akun masuk daftar blokir di Database Buyer.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setConfirmBatalBuyer(false)}
+                onClick={() => setBatalTargetKey(null)}
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                 aria-label="Tutup dialog"
               >
@@ -612,7 +809,7 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
             <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
               <button
                 type="button"
-                onClick={() => setConfirmBatalBuyer(false)}
+                onClick={() => setBatalTargetKey(null)}
                 className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
                 Batal
@@ -621,15 +818,15 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
                 type="button"
                 onClick={() => {
                   onVerifyBatal(
-                    currentBuyer.id_sale,
-                    currentBuyer.username_ig,
+                    batalTargetBuyer.id_sale,
+                    batalTargetBuyer.username_ig,
                     batalReasonInput
                   );
                   onToast(
                     'info',
-                    `Pesanan @${currentBuyer.username_ig} (${currentBuyer.saleName}) ditandai Batal dan buyer masuk daftar Blokir.`
+                    `Pesanan @${batalTargetBuyer.username_ig} (${batalTargetBuyer.saleName}) ditandai Batal dan buyer masuk daftar Blokir.`
                   );
-                  setConfirmBatalBuyer(false);
+                  setBatalTargetKey(null);
                 }}
                 className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700"
               >
@@ -641,25 +838,33 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
       )}
 
       {/* Verification & A6 Packing Label Modal (Opsi 2: Lunas & Kirim Sekarang) */}
-      {currentBuyer && (
+      {labelTargetBuyer && (
         <ShippingLabelModal
-          open={showShippingLabelModal}
+          open={Boolean(labelTargetBuyer)}
           title="Cek Barang & Cetak Resi Packing (A6)"
-          subtitle={`Verifikasi ulang pengiriman langsung @${currentBuyer.username_ig} (${currentBuyer.saleName}) sebelum menandai Lunas & Kirim.`}
+          subtitle={`Verifikasi ulang pengiriman langsung @${labelTargetBuyer.username_ig} (${labelTargetBuyer.saleName}) sebelum menandai Lunas & Kirim.`}
           confirmLabel="Konfirmasi Lunas & Kirim"
           labelTitle="LUNAS & KIRIM"
-          usernameIg={currentBuyer.username_ig}
+          usernameIg={labelTargetBuyer.username_ig}
           initialSenderName={db.pengaturan_toko.nama_toko}
           initialSenderPhone={db.pengaturan_toko.no_hp_toko}
-          initialReceiverName={currentBuyer.buyer?.nama_penerima || ''}
-          initialReceiverPhone={currentBuyer.buyer?.no_wa || ''}
+          initialReceiverName={labelTargetBuyer.buyer?.nama_penerima || ''}
+          initialReceiverPhone={labelTargetBuyer.buyer?.no_wa || ''}
           initialReceiverAddress={receiverFullAddress}
           items={shippingLabelItems}
+          isCod={
+            labelTargetBuyer.items.some(
+              (i) => Boolean(i.is_cod) || i.ekspedisi?.trim().toUpperCase() === 'COD'
+            ) ||
+            labelTargetBuyer.oldParked.some(
+              (i) => Boolean(i.is_cod) || i.ekspedisi?.trim().toUpperCase() === 'COD'
+            )
+          }
           onConfirm={() => {
-            handleConfirmKirim();
-            setShowShippingLabelModal(false);
+            handleConfirmKirim(labelTargetBuyer);
+            setLabelTargetKey(null);
           }}
-          onCancel={() => setShowShippingLabelModal(false)}
+          onCancel={() => setLabelTargetKey(null)}
           onToast={onToast}
         />
       )}

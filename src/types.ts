@@ -23,6 +23,9 @@ export interface Transaksi {
   status_bayar: StatusBayar;
   status_kirim: StatusKirim;
   id_sale_dikirim: string | null;
+  ekspedisi?: string;
+  resi?: string;
+  is_cod?: boolean;
 }
 
 export interface DatabaseBuyer {
@@ -52,6 +55,8 @@ export interface InvoiceActionStatus {
 }
 
 export interface BillCastDatabase {
+  schema_version?: number;
+  app_version?: string;
   agenda_sale: AgendaSale[];
   transaksi: Transaksi[];
   database_buyer: DatabaseBuyer[];
@@ -65,8 +70,10 @@ export type MenuTab =
   | 'rekap'
   | 'invoice'
   | 'verifikasi'
+  | 'pengiriman'
   | 'parkir_buyer'
   | 'pengaturan'
+  | 'whats_new'
   | 'tutorial'
   | 'about'
   | 'privacy'

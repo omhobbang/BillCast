@@ -1,4 +1,3 @@
-import { createEmptyDatabase, createSeedDatabase } from '../data/seedData';
 import {
   AgendaSale,
   BillCastDatabase,
@@ -8,31 +7,134 @@ import {
   Transaksi,
 } from '../types';
 import { normalizeUsername } from '../utils/format';
+import {
+  APP_VERSION,
+  APP_VERSION_LABEL,
+  CURRENT_SCHEMA_VERSION,
+  runSchemaMigrations,
+} from './migrations';
+
+export { APP_VERSION, APP_VERSION_LABEL, CURRENT_SCHEMA_VERSION };
 
 const STORAGE_KEY = 'billcast_local_db_v1';
+const LEGACY_STORAGE_KEYS = ['billcast_local_db'] as const;
 
-export function loadDatabase(): BillCastDatabase {
+export function createEmptyDatabase(): BillCastDatabase {
+  return {
+    schema_version: CURRENT_SCHEMA_VERSION,
+    app_version: APP_VERSION,
+    is_demo_data: false,
+    agenda_sale: [],
+    transaksi: [],
+    database_buyer: [],
+    pengaturan_toko: {
+      nama_toko: '',
+      no_hp_toko: '',
+      tagline_header: '',
+      info_rekening: '',
+      catatan_kaki: '',
+      logo_data_url: '',
+    },
+    invoice_actions: {},
+  };
+}
+
+export interface MigratedDatabaseResult {
+  db: BillCastDatabase;
+  fromVersion: number;
+  toVersion: number;
+  migrated: boolean;
+  needsVersionStamp: boolean;
+}
+
+export function migrateAndSanitizeDatabase(raw: unknown): MigratedDatabaseResult {
+  const migration = runSchemaMigrations(raw);
+  const sanitized = sanitizeDatabase(migration.data as Partial<BillCastDatabase>);
+  return {
+    db: {
+      ...sanitized,
+      schema_version: CURRENT_SCHEMA_VERSION,
+      app_version: APP_VERSION,
+    },
+    fromVersion: migration.fromVersion,
+    toVersion: migration.toVersion,
+    migrated: migration.migrated,
+    needsVersionStamp: migration.needsVersionStamp,
+  };
+}
+
+function readRawStoredString(): { raw: string | null; fromLegacyKey: boolean } {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      const seed = createSeedDatabase();
-      saveDatabase(seed);
-      return seed;
+    const primary = localStorage.getItem(STORAGE_KEY);
+    if (primary !== null && primary.trim() !== '') {
+      return { raw: primary, fromLegacyKey: false };
     }
-    const parsed = JSON.parse(raw) as Partial<BillCastDatabase>;
-    return sanitizeDatabase(parsed);
-  } catch {
-    const seed = createSeedDatabase();
-    saveDatabase(seed);
-    return seed;
+    for (const legacyKey of LEGACY_STORAGE_KEYS) {
+      const legacyVal = localStorage.getItem(legacyKey);
+      if (legacyVal !== null && legacyVal.trim() !== '') {
+        return { raw: legacyVal, fromLegacyKey: true };
+      }
+    }
+    return { raw: null, fromLegacyKey: false };
+  } catch (err) {
+    console.error('Gagal membaca database dari localStorage:', err);
+    return { raw: null, fromLegacyKey: false };
   }
 }
 
-export function saveDatabase(db: BillCastDatabase): void {
+export function loadDatabase(): BillCastDatabase {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    const { raw, fromLegacyKey } = readRawStoredString();
+    if (!raw) {
+      const emptyDb = createEmptyDatabase();
+      saveDatabase(emptyDb);
+      return emptyDb;
+    }
+
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      const emptyDb = createEmptyDatabase();
+      saveDatabase(emptyDb);
+      return emptyDb;
+    }
+
+    if ((parsed as Partial<BillCastDatabase>).is_demo_data === true) {
+      const preservedToko = sanitizeDatabase({
+        pengaturan_toko: (parsed as Partial<BillCastDatabase>).pengaturan_toko,
+      }).pengaturan_toko;
+      const freshDb: BillCastDatabase = {
+        ...createEmptyDatabase(),
+        pengaturan_toko: preservedToko,
+      };
+      saveDatabase(freshDb);
+      return freshDb;
+    }
+
+    const result = migrateAndSanitizeDatabase(parsed);
+    if (result.migrated || result.needsVersionStamp || fromLegacyKey) {
+      saveDatabase(result.db);
+    }
+    return result.db;
+  } catch (err) {
+    console.error('Gagal memuat / memigrasikan database dari localStorage:', err);
+    const emptyDb = createEmptyDatabase();
+    saveDatabase(emptyDb);
+    return emptyDb;
+  }
+}
+
+export function saveDatabase(db: BillCastDatabase): boolean {
+  try {
+    const payload: BillCastDatabase = {
+      ...db,
+      schema_version: CURRENT_SCHEMA_VERSION,
+      app_version: APP_VERSION,
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    return true;
   } catch (err) {
     console.error('Gagal menyimpan database ke localStorage:', err);
+    return false;
   }
 }
 
@@ -82,6 +184,10 @@ export function sanitizeDatabase(raw: Partial<BillCastDatabase>): BillCastDataba
         .map((t): Transaksi => {
           const qty = Math.max(1, Math.round(Number(t.qty) || 1));
           const harga_satuan = Math.max(0, Math.round(Number(t.harga_satuan) || 0));
+          const cleanResi = typeof t.resi === 'string' ? t.resi.trim() : '';
+          const cleanEkspedisi = typeof t.ekspedisi === 'string' ? t.ekspedisi.trim() : '';
+          const isCod = Boolean(t.is_cod);
+
           return {
             id_trx: t.id_trx,
             id_sale: t.id_sale,
@@ -100,6 +206,9 @@ export function sanitizeDatabase(raw: Partial<BillCastDatabase>): BillCastDataba
                 ? t.status_kirim
                 : 'Menunggu Verifikasi',
             id_sale_dikirim: typeof t.id_sale_dikirim === 'string' ? t.id_sale_dikirim : null,
+            ekspedisi: cleanEkspedisi,
+            resi: cleanResi,
+            ...(isCod ? { is_cod: true } : {}),
           };
         })
         .filter((t) => t.username_ig.length > 0 && t.nama_item.length > 0)
@@ -107,89 +216,28 @@ export function sanitizeDatabase(raw: Partial<BillCastDatabase>): BillCastDataba
 
   const rawToko = (raw.pengaturan_toko || {}) as Partial<PengaturanToko>;
   const rawPhone = typeof rawToko.no_hp_toko === 'string' ? rawToko.no_hp_toko : '';
-  const isLegacyPlaceholder =
-    Boolean(raw.is_demo_data) &&
-    !rawPhone.trim() &&
-    (rawToko.nama_toko === 'Garasi Diecast Nusantara' || rawToko.nama_toko === 'Toko Diecast Saya');
 
-  const pengaturan_toko: PengaturanToko = isLegacyPlaceholder
-    ? { ...fallback.pengaturan_toko }
-    : {
-        nama_toko:
-          typeof rawToko.nama_toko === 'string' ? rawToko.nama_toko : fallback.pengaturan_toko.nama_toko,
-        no_hp_toko: rawPhone,
-        tagline_header:
-          typeof rawToko.tagline_header === 'string'
-            ? rawToko.tagline_header
-            : fallback.pengaturan_toko.tagline_header,
-        info_rekening:
-          typeof rawToko.info_rekening === 'string'
-            ? rawToko.info_rekening
-            : fallback.pengaturan_toko.info_rekening,
-        catatan_kaki:
-          typeof rawToko.catatan_kaki === 'string'
-            ? rawToko.catatan_kaki
-            : fallback.pengaturan_toko.catatan_kaki,
-        logo_data_url: typeof rawToko.logo_data_url === 'string' ? rawToko.logo_data_url : '',
-      };
-
-  const demoRakaReason =
-    'Batal / tidak bayar pesanan di Sale #50 — JDM & Civic Night (Tomica Premium Toyota Supra A80 · Rp 120.000). Syarat pulihkan: lunasi tagihan / DP komitmen sebelum ikut sale berikutnya.';
-  const demoDimasReason =
-    'Batal / tidak bayar pesanan di Sale #51 — Weekend Mini GT & Tomica (Mini GT Porsche 911 GT3 RS Weissach · Rp 210.000). Syarat pulihkan: konfirmasi pelunasan atau kesepakatan ulang ke seller.';
-
-  if (raw.is_demo_data && !buyerMap.has('raka_jdm')) {
-    buyerMap.set('raka_jdm', {
-      username_ig: 'raka_jdm',
-      nama_penerima: 'Raka Wijaya',
-      no_wa: '089600112233',
-      alamat_lengkap: 'Jl. Merdeka No. 10',
-      kecamatan_kota: 'Bogor Tengah, Kota Bogor',
-      kode_pos: '16121',
-      saldo_ongkir_parkir: 0,
-      status_buyer: 'Blokir',
-      alasan_blokir: demoRakaReason,
-    });
-  } else if (raw.is_demo_data) {
-    const existingRaka = buyerMap.get('raka_jdm');
-    if (existingRaka && existingRaka.status_buyer === 'Blokir' && !existingRaka.alasan_blokir) {
-      buyerMap.set('raka_jdm', { ...existingRaka, alasan_blokir: demoRakaReason });
-    }
-  }
-
-  let migratedTransaksi = transaksi;
-  if (raw.is_demo_data) {
-    const untouchedDimasTrx = transaksi.find(
-      (t) =>
-        t.id_trx === 'trx_51_4' &&
-        t.username_ig === 'dimas_mini' &&
-        t.status_bayar === 'Belum Bayar' &&
-        t.status_kirim === 'Menunggu Verifikasi'
-    );
-    if (untouchedDimasTrx) {
-      migratedTransaksi = transaksi.map((t) =>
-        t.id_trx === 'trx_51_4'
-          ? { ...t, ongkir_dibayar_sesi: 0, status_kirim: 'Batal' as const }
-          : t
-      );
-      const dimas = buyerMap.get('dimas_mini');
-      if (dimas) {
-        buyerMap.set('dimas_mini', {
-          ...dimas,
-          status_buyer: 'Blokir',
-          alasan_blokir: dimas.alasan_blokir || demoDimasReason,
-        });
-      }
-    } else {
-      const existingDimas = buyerMap.get('dimas_mini');
-      if (existingDimas && existingDimas.status_buyer === 'Blokir' && !existingDimas.alasan_blokir) {
-        buyerMap.set('dimas_mini', { ...existingDimas, alasan_blokir: demoDimasReason });
-      }
-    }
-  }
+  const pengaturan_toko: PengaturanToko = {
+    nama_toko:
+      typeof rawToko.nama_toko === 'string' ? rawToko.nama_toko : fallback.pengaturan_toko.nama_toko,
+    no_hp_toko: rawPhone,
+    tagline_header:
+      typeof rawToko.tagline_header === 'string'
+        ? rawToko.tagline_header
+        : fallback.pengaturan_toko.tagline_header,
+    info_rekening:
+      typeof rawToko.info_rekening === 'string'
+        ? rawToko.info_rekening
+        : fallback.pengaturan_toko.info_rekening,
+    catatan_kaki:
+      typeof rawToko.catatan_kaki === 'string'
+        ? rawToko.catatan_kaki
+        : fallback.pengaturan_toko.catatan_kaki,
+    logo_data_url: typeof rawToko.logo_data_url === 'string' ? rawToko.logo_data_url : '',
+  };
 
   const activeUnpaidKeys = new Set(
-    migratedTransaksi
+    transaksi
       .filter((t) => t.status_kirim !== 'Batal' && t.status_bayar === 'Belum Bayar')
       .map((t) => `${t.id_sale}::${t.username_ig}`)
   );
@@ -207,12 +255,14 @@ export function sanitizeDatabase(raw: Partial<BillCastDatabase>): BillCastDataba
   }
 
   return {
+    schema_version: CURRENT_SCHEMA_VERSION,
+    app_version: APP_VERSION,
     agenda_sale,
-    transaksi: migratedTransaksi,
+    transaksi,
     database_buyer: Array.from(buyerMap.values()),
     pengaturan_toko,
     invoice_actions,
-    is_demo_data: Boolean(raw.is_demo_data),
+    is_demo_data: false,
   };
 }
 
@@ -250,16 +300,18 @@ export function mergeDatabases(
     }
   }
 
-  return {
+  return sanitizeDatabase({
+    schema_version: CURRENT_SCHEMA_VERSION,
+    app_version: APP_VERSION,
     agenda_sale: Array.from(saleMap.values()),
     transaksi: Array.from(trxMap.values()),
     database_buyer: Array.from(buyerMap.values()),
-    pengaturan_toko: incoming.pengaturan_toko.nama_toko
+    pengaturan_toko: incoming.pengaturan_toko?.nama_toko
       ? incoming.pengaturan_toko
       : current.pengaturan_toko,
     invoice_actions: mergedInvoiceActions,
     is_demo_data: false,
-  };
+  });
 }
 
 /**
@@ -327,9 +379,11 @@ export function isStoreProfileComplete(toko: PengaturanToko): boolean {
 export function createBackupJsonString(db: BillCastDatabase): string {
   const sanitized = sanitizeDatabase(db);
   const payload = {
-    backup_version: 1,
+    schema_version: CURRENT_SCHEMA_VERSION,
+    app_version: APP_VERSION,
+    backup_version: CURRENT_SCHEMA_VERSION,
     exported_at: new Date().toISOString(),
-    is_demo_data: Boolean(sanitized.is_demo_data),
+    is_demo_data: false,
     pengaturan_toko: sanitized.pengaturan_toko,
     agenda_sale: sanitized.agenda_sale,
     transaksi: sanitized.transaksi,
@@ -341,6 +395,7 @@ export function createBackupJsonString(db: BillCastDatabase): string {
 
 export function parseBackupJson(rawText: string): {
   db: BillCastDatabase | null;
+  migratedFromVersion?: number;
   error?: string;
 } {
   try {
@@ -348,6 +403,7 @@ export function parseBackupJson(rawText: string): {
     if (
       !parsed ||
       typeof parsed !== 'object' ||
+      Array.isArray(parsed) ||
       !Array.isArray(parsed.agenda_sale) ||
       !Array.isArray(parsed.transaksi) ||
       !Array.isArray(parsed.database_buyer)
@@ -359,11 +415,15 @@ export function parseBackupJson(rawText: string): {
       };
     }
 
-    const sanitized = sanitizeDatabase({
+    const result = migrateAndSanitizeDatabase({
       ...parsed,
       is_demo_data: false,
     });
-    return { db: sanitized };
+    return {
+      db: result.db,
+      migratedFromVersion:
+        result.fromVersion < CURRENT_SCHEMA_VERSION ? result.fromVersion : undefined,
+    };
   } catch {
     return {
       db: null,

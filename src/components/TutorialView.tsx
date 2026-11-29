@@ -9,6 +9,7 @@ import {
   Package,
   Settings,
   ShieldCheck,
+  Truck,
 } from 'lucide-react';
 import { MenuTab } from '../types';
 
@@ -46,10 +47,6 @@ const MENU_GUIDES: MenuGuideItem[] = [
       {
         name: 'Antrean Buyer Belum Bayar',
         desc: 'Daftar pembeli yang masih memiliki tagihan tertunda (dikelompokkan per buyer per sale). Klik baris pembeli untuk langsung menuju halaman Verifikasi Bayar.',
-      },
-      {
-        name: 'Banner Data Contoh',
-        desc: 'Saat pertama kali mencoba aplikasi dengan data simulasi (Sale #50 → #52), tersedia tombol cepat Hapus Data Contoh untuk mulai dari nol.',
       },
     ],
   },
@@ -138,8 +135,32 @@ const MENU_GUIDES: MenuGuideItem[] = [
     ],
   },
   {
+    id: 'pengiriman',
+    title: '5. Pengiriman & Resi',
+    subtitle: 'Pusat pengelolaan paket siap kirim (Lunas & Kirim), input ekspedisi + resi berbarengan, label A6, dan Smart Upload Resi PDF.',
+    icon: Truck,
+    features: [
+      {
+        name: 'Fokus Paket Lunas & Kirim',
+        desc: 'Menampilkan seluruh paket yang sudah diverifikasi Lunas & Kirim dari Verifikasi Bayar maupun pengiriman langsung dari menu Parkir, lengkap dengan rincian barang & alamat penerima.',
+      },
+      {
+        name: 'Input Ekspedisi & Nomor Resi Berbarengan',
+        desc: 'Pengisian atau perubahan nama ekspedisi dan nomor resi selalu disimpan berbarengan agar data pengiriman lengkap dan konsisten.',
+      },
+      {
+        name: 'Smart Upload Resi PDF (100% di Browser)',
+        desc: 'Unggah PDF label/manifest dari ekspedisi untuk mencocokkan nama penerima, nama kurir, dan nomor resi secara otomatis di RAM sebelum diterapkan ke database.',
+      },
+      {
+        name: 'Cetak Label A6 & Salin Info Chat Buyer',
+        desc: 'Cetak/simpan label packing A6 atau salin ringkasan ekspedisi dan nomor resi dalam format pesan siap kirim ke DM IG/WhatsApp.',
+      },
+    ],
+  },
+  {
     id: 'parkir_buyer',
-    title: '5. Parkir & Buyer',
+    title: '6. Parkir & Buyer',
     subtitle: 'Pusat pengelolaan titipan barang (keep) dan database pelanggan tetap.',
     icon: Package,
     features: [
@@ -167,7 +188,7 @@ const MENU_GUIDES: MenuGuideItem[] = [
   },
   {
     id: 'pengaturan',
-    title: '6. Pengaturan & Backup',
+    title: '7. Pengaturan & Backup',
     subtitle: 'Kustomisasi identitas toko, ekspor Excel siap pakai, serta cadangan database.',
     icon: Settings,
     features: [
@@ -182,10 +203,6 @@ const MENU_GUIDES: MenuGuideItem[] = [
       {
         name: 'Export & Import Backup Sistem (.json)',
         desc: 'Unduh seluruh database aplikasi dalam satu file .json, lalu pulihkan kapan saja di perangkat baru dengan opsi Timpa Semua Data atau Gabung Data.',
-      },
-      {
-        name: 'Reset Data Lokal',
-        desc: 'Kosongkan seluruh data transaksi dan buyer untuk memulai dari awal, atau muat ulang skenario data contoh untuk latihan.',
       },
     ],
   },
@@ -202,7 +219,7 @@ export const TutorialView: React.FC<TutorialViewProps> = ({ onNavigate }) => {
   return (
     <div className="space-y-6">
       {/* Intro & Alur Kerja Singkat */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5">
+      <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-700">
@@ -219,7 +236,7 @@ export const TutorialView: React.FC<TutorialViewProps> = ({ onNavigate }) => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
           {[
             {
               step: 'Langkah 1',
@@ -247,16 +264,16 @@ export const TutorialView: React.FC<TutorialViewProps> = ({ onNavigate }) => {
             },
             {
               step: 'Langkah 5',
-              title: 'Backup & Excel',
-              desc: 'Unduh laporan Excel (.xlsx) atau cadangkan database (.json) secara berkala.',
-              tab: 'pengaturan' as MenuTab,
+              title: 'Pengiriman & Resi',
+              desc: 'Cetak label A6, isi ekspedisi + no. resi (manual atau Smart Upload Resi PDF), lalu kirim ke buyer.',
+              tab: 'pengiriman' as MenuTab,
             },
           ].map((item) => (
             <button
               key={item.step}
               type="button"
               onClick={() => onNavigate(item.tab)}
-              className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-left hover:border-blue-300 hover:bg-blue-50/40 transition-colors"
+              className="flex min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-left hover:border-blue-300 hover:bg-blue-50/40 transition-colors"
             >
               <div>
                 <span className="font-mono text-[11px] font-bold text-blue-700">{item.step}</span>
@@ -282,7 +299,7 @@ export const TutorialView: React.FC<TutorialViewProps> = ({ onNavigate }) => {
               : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
           }`}
         >
-          Semua Menu (6)
+          Semua Menu (7)
         </button>
         {MENU_GUIDES.map((g) => (
           <button
@@ -301,13 +318,13 @@ export const TutorialView: React.FC<TutorialViewProps> = ({ onNavigate }) => {
       </div>
 
       {/* Detailed Menu & Features Cards */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {visibleGuides.map((guide) => {
           const Icon = guide.icon;
           return (
             <section
               key={guide.id}
-              className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
+              className="flex min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 sm:p-5"
             >
               <div>
                 <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
@@ -345,7 +362,7 @@ export const TutorialView: React.FC<TutorialViewProps> = ({ onNavigate }) => {
       </div>
 
       {/* Important Operational Tips */}
-      <section className="rounded-xl border border-amber-200 bg-amber-50/70 p-5 sm:p-6">
+      <section className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 sm:p-5">
         <div className="flex items-start gap-3">
           <Lightbulb className="h-5 w-5 shrink-0 text-amber-700 mt-0.5" />
           <div className="space-y-2 text-xs text-amber-950">

@@ -9,10 +9,13 @@ export interface InvoiceRenderParams {
   sessionItems: Transaksi[];
   parkedItems: Array<Transaksi & { sale_name?: string }>;
   ongkirSesiIni: number;
+  isCod?: boolean;
 }
 
 export function generateInvoiceText(params: InvoiceRenderParams): string {
-  const { toko, sale, usernameIg, buyer, sessionItems, parkedItems, ongkirSesiIni } = params;
+  const { toko, sale, usernameIg, buyer, sessionItems, parkedItems } = params;
+  const isCod = Boolean(params.isCod || sessionItems.some((item) => Boolean(item.is_cod)));
+  const ongkirSesiIni = isCod ? 0 : params.ongkirSesiIni;
   const subtotalSesi = sessionItems.reduce((sum, item) => sum + item.subtotal, 0);
   const saldoOngkir = buyer?.saldo_ongkir_parkir ?? 0;
   const totalTagihan = subtotalSesi + ongkirSesiIni;
@@ -29,6 +32,9 @@ export function generateInvoiceText(params: InvoiceRenderParams): string {
   lines.push(`Agenda : ${sale.nama_sale}`);
   lines.push(`Tanggal: ${formatTanggal(sale.tanggal)}`);
   lines.push(`Buyer  : @${usernameIg}`);
+  if (isCod) {
+    lines.push(`Metode : COD (Ketemuan / Ambil Langsung)`);
+  }
   if (buyer?.nama_penerima) {
     lines.push(`Penerima: ${buyer.nama_penerima}${buyer.no_wa ? ` (${buyer.no_wa})` : ''}`);
   }
@@ -61,9 +67,17 @@ export function generateInvoiceText(params: InvoiceRenderParams): string {
   lines.push(`Subtotal Item Sesi Ini : ${formatRupiah(subtotalSesi)}`);
   if (saldoOngkir > 0) {
     lines.push(`Saldo Ongkir Parkir    : Sudah Dibayar (${formatRupiah(saldoOngkir)})`);
-    lines.push(`Tambahan Ongkir Sesi   : ${formatRupiah(ongkirSesiIni)}`);
+    lines.push(
+      isCod
+        ? `Tambahan Ongkir (COD)  : ${formatRupiah(0)}`
+        : `Tambahan Ongkir Sesi   : ${formatRupiah(ongkirSesiIni)}`
+    );
   } else {
-    lines.push(`Ongkir                 : ${formatRupiah(ongkirSesiIni)}`);
+    lines.push(
+      isCod
+        ? `Ongkir (COD)           : ${formatRupiah(0)} (Ketemuan / Ambil Langsung)`
+        : `Ongkir                 : ${formatRupiah(ongkirSesiIni)}`
+    );
   }
   lines.push(`*TOTAL TAGIHAN         : ${formatRupiah(totalTagihan)}*`);
   lines.push('--------------------------------');
@@ -123,7 +137,9 @@ function loadImageElement(src: string): Promise<HTMLImageElement | null> {
 export async function renderInvoiceCanvas(
   params: InvoiceRenderParams
 ): Promise<HTMLCanvasElement> {
-  const { toko, sale, usernameIg, buyer, sessionItems, parkedItems, ongkirSesiIni } = params;
+  const { toko, sale, usernameIg, buyer, sessionItems, parkedItems } = params;
+  const isCod = Boolean(params.isCod || sessionItems.some((item) => Boolean(item.is_cod)));
+  const ongkirSesiIni = isCod ? 0 : params.ongkirSesiIni;
   const subtotalSesi = sessionItems.reduce((sum, item) => sum + item.subtotal, 0);
   const saldoOngkir = buyer?.saldo_ongkir_parkir ?? 0;
   const totalTagihan = subtotalSesi + ongkirSesiIni;
@@ -301,6 +317,21 @@ export async function renderInvoiceCanvas(
   ctx.font = '700 17px "Plus Jakarta Sans", sans-serif';
   ctx.fillText(`@${usernameIg}`, padX + 16, bY);
 
+  if (isCod) {
+    const codTag = 'COD · AMBIL LANGSUNG';
+    ctx.font = '700 11px "JetBrains Mono", monospace';
+    const tagW = ctx.measureText(codTag).width + 16;
+    const tagX = width - padX - 16 - tagW;
+    ctx.fillStyle = '#ECFDF5';
+    ctx.strokeStyle = '#6EE7B7';
+    ctx.beginPath();
+    ctx.roundRect(tagX, bY - 16, tagW, 22, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#065F46';
+    ctx.fillText(codTag, tagX + 8, bY - 1);
+  }
+
   if (buyer?.nama_penerima) {
     bY += 22;
     ctx.fillStyle = '#334155';
@@ -445,11 +476,11 @@ export async function renderInvoiceCanvas(
     tY += 26;
     ctx.fillStyle = '#475569';
     ctx.font = '500 13px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText('Tambahan Ongkir Sesi Ini', padX + 16, tY);
+    ctx.fillText(isCod ? 'Tambahan Ongkir (COD)' : 'Tambahan Ongkir Sesi Ini', padX + 16, tY);
   } else {
     ctx.fillStyle = '#475569';
     ctx.font = '500 13px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText('Ongkos Kirim', padX + 16, tY);
+    ctx.fillText(isCod ? 'Ongkos Kirim (COD / Ketemuan)' : 'Ongkos Kirim', padX + 16, tY);
   }
   ctx.fillStyle = '#0F172A';
   ctx.font = '600 14px "JetBrains Mono", monospace';

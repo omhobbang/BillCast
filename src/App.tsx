@@ -15,6 +15,7 @@ import {
   Shield,
   ShieldCheck,
   Sparkles,
+  Truck,
   X,
 } from 'lucide-react';
 import { AboutView } from './components/AboutView';
@@ -24,13 +25,17 @@ import { DashboardView } from './components/DashboardView';
 import { LegalView } from './components/LegalView';
 import { ParkirBuyerView } from './components/ParkirBuyerView';
 import { PengaturanView } from './components/PengaturanView';
+import { PengirimanResiView } from './components/PengirimanResiView';
 import { RekapSaleView } from './components/RekapSaleView';
+import { SmartResiAssignment } from './components/SmartResiModal';
 import { TutorialView } from './components/TutorialView';
 import { VerifikasiBayarView } from './components/VerifikasiBayarView';
 import { WelcomeOnboarding } from './components/WelcomeOnboarding';
-import { createEmptyDatabase, createSeedDatabase } from './data/seedData';
+import { WhatsNewView } from './components/WhatsNewView';
 import {
+  APP_VERSION_LABEL,
   applySessionShipping,
+  CURRENT_SCHEMA_VERSION,
   getLocalStorageUsage,
   isStoreProfileComplete,
   loadDatabase,
@@ -38,6 +43,19 @@ import {
   mergeDatabases,
   saveDatabase,
 } from './storage/db';
+import {
+  clearAllShippingActions,
+  clearShippingActionForKey,
+  loadShippingActions,
+  markShippingActionInMap,
+  ShippingActionsMap,
+} from './storage/shippingActions';
+import {
+  hasUnreadWhatsNew,
+  loadAndSyncWhatsNew,
+  markWhatsNewAsSeen,
+  WhatsNewSnapshot,
+} from './storage/whatsNew';
 import {
   BillCastDatabase,
   DatabaseBuyer,
@@ -60,6 +78,7 @@ const NAV_ITEMS: Array<{
   { id: 'rekap', label: 'Rekap Sale', shortLabel: 'Rekap', icon: ClipboardList },
   { id: 'invoice', label: 'Auto-Invoice', shortLabel: 'Invoice', icon: FileText },
   { id: 'verifikasi', label: 'Verifikasi Bayar', shortLabel: 'Verifikasi', icon: ShieldCheck },
+  { id: 'pengiriman', label: 'Pengiriman & Resi', shortLabel: 'Kirim/Resi', icon: Truck },
   { id: 'parkir_buyer', label: 'Parkir & Buyer', shortLabel: 'Parkir', icon: Package },
   { id: 'pengaturan', label: 'Pengaturan & Backup', shortLabel: 'Pengaturan', icon: Settings },
 ];
@@ -70,6 +89,7 @@ const INFO_NAV_ITEMS: Array<{
   shortLabel: string;
   icon: typeof BookOpen;
 }> = [
+  { id: 'whats_new', label: "What's New", shortLabel: "What's New", icon: Sparkles },
   { id: 'tutorial', label: 'Tutorial & Fitur', shortLabel: 'Tutorial', icon: BookOpen },
   { id: 'about', label: 'Tentang (About)', shortLabel: 'About', icon: Info },
   { id: 'privacy', label: 'Privacy Policy', shortLabel: 'Privasi', icon: Shield },
@@ -80,26 +100,28 @@ const ALL_NAV_ITEMS = [...NAV_ITEMS, ...INFO_NAV_ITEMS];
 
 export default function App() {
   const [db, setDb] = useState<BillCastDatabase>(() => loadDatabase());
+  const [shippingActions, setShippingActions] = useState<ShippingActionsMap>(() =>
+    loadShippingActions()
+  );
+  const [whatsNew, setWhatsNew] = useState<WhatsNewSnapshot>(() => loadAndSyncWhatsNew());
   const [activeTab, setActiveTab] = useState<MenuTab>('dashboard');
   const [welcomeDismissed, setWelcomeDismissed] = useState<boolean>(() =>
-    isStoreProfileComplete(loadDatabase().pengaturan_toko)
+    isStoreProfileComplete(db.pengaturan_toko)
   );
   const [showProfileUnlockedModal, setShowProfileUnlockedModal] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const [confirmClearDemoOpen, setConfirmClearDemoOpen] = useState(false);
   const [storageUsage, setStorageUsage] = useState<LocalStorageUsage>(() =>
     getLocalStorageUsage()
   );
+  const unreadWhatsNew = hasUnreadWhatsNew(whatsNew);
 
   const profileComplete = isStoreProfileComplete(db.pengaturan_toko);
   const currentTab: MenuTab = profileComplete ? activeTab : 'pengaturan';
 
-  const [selectedSaleId, setSelectedSaleId] = useState<string>(() => {
-    const initial = loadDatabase();
-    const active = initial.agenda_sale.find((s) => s.status_sale === 'Aktif');
-    return active?.id_sale || initial.agenda_sale[initial.agenda_sale.length - 1]?.id_sale || '';
-  });
+  const [selectedSaleId, setSelectedSaleId] = useState<string>(() =>
+    db.agenda_sale.length > 0 ? 'ALL' : ''
+  );
 
   // Persist every state change immediately to localStorage and refresh usage meter
   useEffect(() => {
@@ -114,17 +136,15 @@ export default function App() {
     }
   }, [profileComplete, activeTab]);
 
-  // Keep selectedSaleId valid when agenda_sale changes
+  // Keep selectedSaleId valid when agenda_sale changes (defaulting to 'ALL')
   useEffect(() => {
     if (db.agenda_sale.length === 0) {
       if (selectedSaleId) setSelectedSaleId('');
       return;
     }
-    if (!db.agenda_sale.some((s) => s.id_sale === selectedSaleId)) {
-      const active = db.agenda_sale.find((s) => s.status_sale === 'Aktif');
-      setSelectedSaleId(
-        active?.id_sale || db.agenda_sale[db.agenda_sale.length - 1].id_sale
-      );
+    if (selectedSaleId === 'ALL') return;
+    if (!selectedSaleId || !db.agenda_sale.some((s) => s.id_sale === selectedSaleId)) {
+      setSelectedSaleId('ALL');
     }
   }, [db.agenda_sale, selectedSaleId]);
 
@@ -145,6 +165,9 @@ export default function App() {
       setActiveTab('pengaturan');
       return;
     }
+    if (tab === 'whats_new') {
+      setWhatsNew((prev) => markWhatsNewAsSeen(prev));
+    }
     setActiveTab(tab);
   };
 
@@ -152,6 +175,7 @@ export default function App() {
   const navCounts = useMemo(() => {
     const unpaidSessionKeys = new Set<string>();
     const parkedBuyerSet = new Set<string>();
+    const shipmentTrackingMap = new Map<string, boolean>();
 
     db.transaksi.forEach((t) => {
       const normalizedIg = normalizeUsername(t.username_ig);
@@ -160,6 +184,12 @@ export default function App() {
       }
       if (t.status_kirim === 'Parkir') {
         parkedBuyerSet.add(normalizedIg);
+      }
+      if (t.status_bayar === 'Lunas' && t.status_kirim === 'Kirim') {
+        const shippedScope = (t.id_sale_dikirim || t.id_sale || '').trim() || t.id_sale;
+        const shipKey = `${shippedScope}::${normalizedIg}`;
+        const hasBoth = Boolean(t.ekspedisi?.trim() && t.resi?.trim());
+        shipmentTrackingMap.set(shipKey, Boolean(shipmentTrackingMap.get(shipKey)) || hasBoth);
       }
     });
 
@@ -171,10 +201,16 @@ export default function App() {
       }
     });
 
+    let pendingResiShipments = 0;
+    shipmentTrackingMap.forEach((hasComplete) => {
+      if (!hasComplete) pendingResiShipments += 1;
+    });
+
     return {
       unpaidBuyers: unpaidSessionKeys.size,
       parkedBuyers: parkedBuyerSet.size,
       uninvoicedBuyers,
+      pendingResiShipments,
     };
   }, [db.transaksi, db.invoice_actions]);
 
@@ -237,6 +273,8 @@ export default function App() {
       id_trx: generateId('trx'),
       waktu_input: new Date().toISOString(),
       username_ig: normalizeUsername(trx.username_ig),
+      ekspedisi: (trx.ekspedisi || '').trim(),
+      resi: (trx.resi || '').trim(),
     };
     setDb((prev) => ({
       ...prev,
@@ -250,6 +288,15 @@ export default function App() {
   };
 
   const handleUpdateTransaction = (idTrx: string, patch: Partial<Transaksi>) => {
+    const isTrackingOnlyUpdate =
+      (patch.resi !== undefined || patch.ekspedisi !== undefined) &&
+      patch.username_ig === undefined &&
+      patch.nama_item === undefined &&
+      patch.qty === undefined &&
+      patch.harga_satuan === undefined &&
+      patch.subtotal === undefined &&
+      patch.id_sale === undefined;
+
     setDb((prev) => {
       let nextActions = prev.invoice_actions;
       const nextTransaksi = prev.transaksi.map((t) => {
@@ -258,9 +305,17 @@ export default function App() {
         if (patch.username_ig !== undefined) {
           merged.username_ig = normalizeUsername(patch.username_ig);
         }
+        if (patch.ekspedisi !== undefined) {
+          merged.ekspedisi = patch.ekspedisi.trim();
+        }
+        if (patch.resi !== undefined) {
+          merged.resi = patch.resi.trim();
+        }
         merged.subtotal = merged.qty * merged.harga_satuan;
-        nextActions = clearInvoiceActionKey(nextActions, t.id_sale, t.username_ig);
-        nextActions = clearInvoiceActionKey(nextActions, merged.id_sale, merged.username_ig);
+        if (!isTrackingOnlyUpdate) {
+          nextActions = clearInvoiceActionKey(nextActions, t.id_sale, t.username_ig);
+          nextActions = clearInvoiceActionKey(nextActions, merged.id_sale, merged.username_ig);
+        }
         return merged;
       });
       return {
@@ -269,6 +324,96 @@ export default function App() {
         invoice_actions: nextActions,
       };
     });
+  };
+
+  const handleUpdateShipmentTracking = (
+    idTrxList: string[],
+    ekspedisi: string,
+    resi: string
+  ) => {
+    const cleanEkspedisi = ekspedisi.trim();
+    const cleanResi = resi.trim().toUpperCase();
+    // Simultaneous rule: either both filled or both cleared
+    const isClear = !cleanEkspedisi && !cleanResi;
+    if (!isClear && (!cleanEkspedisi || !cleanResi)) return;
+
+    const targetIds = new Set(idTrxList);
+    if (targetIds.size === 0) return;
+
+    setDb((prev) => ({
+      ...prev,
+      transaksi: prev.transaksi.map((t) => {
+        if (
+          !targetIds.has(t.id_trx) ||
+          t.status_bayar !== 'Lunas' ||
+          t.status_kirim !== 'Kirim'
+        ) {
+          return t;
+        }
+        if (isClear) {
+          return {
+            ...t,
+            ekspedisi: t.is_cod ? 'COD' : '',
+            resi: '',
+          };
+        }
+        const nextIsCod = cleanEkspedisi.toUpperCase() === 'COD';
+        const nextTrx: Transaksi = {
+          ...t,
+          ekspedisi: cleanEkspedisi,
+          resi: cleanResi,
+        };
+        if (nextIsCod) {
+          nextTrx.is_cod = true;
+        } else {
+          delete nextTrx.is_cod;
+        }
+        return nextTrx;
+      }),
+    }));
+  };
+
+  const handleApplyBatchResi = (
+    defaultScopeId: string,
+    assignments: SmartResiAssignment[]
+  ) => {
+    const scopedMap = new Map<string, { ekspedisi: string; resi: string }>();
+    const fallbackByUser = new Map<string, { ekspedisi: string; resi: string }>();
+
+    assignments.forEach((a) => {
+      const pk = normalizeUsername(a.usernameIg);
+      const cleanEkspedisi = a.ekspedisi.trim();
+      const cleanResi = a.resi.trim().toUpperCase();
+      if (!pk || !cleanEkspedisi || !cleanResi) return;
+
+      const scope = a.idSale || (defaultScopeId !== 'ALL' ? defaultScopeId : '');
+      if (scope) {
+        scopedMap.set(`${scope}::${pk}`, { ekspedisi: cleanEkspedisi, resi: cleanResi });
+      } else {
+        fallbackByUser.set(pk, { ekspedisi: cleanEkspedisi, resi: cleanResi });
+      }
+    });
+
+    if (scopedMap.size === 0 && fallbackByUser.size === 0) return;
+
+    setDb((prev) => ({
+      ...prev,
+      transaksi: prev.transaksi.map((t) => {
+        if (t.status_bayar !== 'Lunas' || t.status_kirim !== 'Kirim') {
+          return t;
+        }
+        const shippedScope = (t.id_sale_dikirim || t.id_sale || '').trim() || t.id_sale;
+        const match =
+          scopedMap.get(`${shippedScope}::${t.username_ig}`) ||
+          fallbackByUser.get(t.username_ig);
+        if (!match) return t;
+        return {
+          ...t,
+          ekspedisi: match.ekspedisi,
+          resi: match.resi,
+        };
+      }),
+    }));
   };
 
   const handleDeleteTransaction = (idTrx: string) => {
@@ -289,6 +434,49 @@ export default function App() {
       ...prev,
       transaksi: applySessionShipping(prev.transaksi, idSale, usernameIg, amount),
     }));
+  };
+
+  const handleSetSessionCod = (idSale: string, usernameIg: string, isCod: boolean) => {
+    const pk = normalizeUsername(usernameIg);
+    setDb((prev) => {
+      const baseTransaksi = isCod
+        ? applySessionShipping(prev.transaksi, idSale, pk, 0)
+        : prev.transaksi;
+      return {
+        ...prev,
+        transaksi: baseTransaksi.map((t) => {
+          if (
+            t.id_sale === idSale &&
+            t.username_ig === pk &&
+            t.status_kirim !== 'Batal' &&
+            t.status_bayar === 'Belum Bayar'
+          ) {
+            if (isCod) {
+              return { ...t, is_cod: true };
+            }
+            const next = { ...t };
+            delete next.is_cod;
+            return next;
+          }
+          return t;
+        }),
+      };
+    });
+  };
+
+  const handleMarkShippingAction = (
+    groupKey: string,
+    action: 'resi' | 'chat',
+    ekspedisi: string,
+    resi: string
+  ) => {
+    setShippingActions((prev) => markShippingActionInMap(prev, groupKey, action, ekspedisi, resi));
+    setStorageUsage(getLocalStorageUsage());
+  };
+
+  const handleClearShippingAction = (groupKey: string) => {
+    setShippingActions((prev) => clearShippingActionForKey(prev, groupKey));
+    setStorageUsage(getLocalStorageUsage());
   };
 
   const handleMarkInvoiceAction = (
@@ -408,6 +596,14 @@ export default function App() {
 
     setDb((prev) => {
       const withShipping = applySessionShipping(prev.transaksi, idSale, pk, cleanOngkir);
+      const sessionIsCod = withShipping.some(
+        (t) =>
+          t.id_sale === idSale &&
+          t.username_ig === pk &&
+          t.status_kirim !== 'Batal' &&
+          t.status_bayar === 'Belum Bayar' &&
+          Boolean(t.is_cod)
+      );
       const nextTransaksi = withShipping.map((t) => {
         const isCurrentUnpaid =
           t.id_sale === idSale &&
@@ -419,11 +615,18 @@ export default function App() {
           mergeOldParked && t.username_ig === pk && t.status_kirim === 'Parkir';
 
         if (isCurrentUnpaid || isOldParked) {
+          const itemIsCod = Boolean(t.is_cod) || sessionIsCod;
           return {
             ...t,
             status_bayar: 'Lunas' as const,
             status_kirim: 'Kirim' as const,
             id_sale_dikirim: idSale,
+            ...(itemIsCod
+              ? {
+                  is_cod: true,
+                  ekspedisi: t.ekspedisi?.trim() || 'COD',
+                }
+              : {}),
           };
         }
         return t;
@@ -446,22 +649,33 @@ export default function App() {
 
   const handleShipParkedBuyer = (usernameIg: string) => {
     const pk = normalizeUsername(usernameIg);
-    setDb((prev) => ({
-      ...prev,
-      transaksi: prev.transaksi.map((t) =>
-        t.username_ig === pk && t.status_kirim === 'Parkir'
-          ? {
-              ...t,
-              status_bayar: 'Lunas',
-              status_kirim: 'Kirim',
-              id_sale_dikirim: 'KIRIM_LANGSUNG',
-            }
-          : t
-      ),
-      database_buyer: prev.database_buyer.map((b) =>
-        b.username_ig === pk ? { ...b, saldo_ongkir_parkir: 0 } : b
-      ),
-    }));
+    setDb((prev) => {
+      const parkedHasCod = prev.transaksi.some(
+        (t) => t.username_ig === pk && t.status_kirim === 'Parkir' && Boolean(t.is_cod)
+      );
+      return {
+        ...prev,
+        transaksi: prev.transaksi.map((t) =>
+          t.username_ig === pk && t.status_kirim === 'Parkir'
+            ? {
+                ...t,
+                status_bayar: 'Lunas',
+                status_kirim: 'Kirim',
+                id_sale_dikirim: 'KIRIM_LANGSUNG',
+                ...(parkedHasCod || t.is_cod
+                  ? {
+                      is_cod: true,
+                      ekspedisi: t.ekspedisi?.trim() || 'COD',
+                    }
+                  : {}),
+              }
+            : t
+        ),
+        database_buyer: prev.database_buyer.map((b) =>
+          b.username_ig === pk ? { ...b, saldo_ongkir_parkir: 0 } : b
+        ),
+      };
+    });
   };
 
   const handleVerifyBatal = (idSale: string, usernameIg: string, alasanBlokir?: string) => {
@@ -562,10 +776,8 @@ export default function App() {
     if (mode === 'overwrite') {
       const nextDb: BillCastDatabase = { ...incoming, is_demo_data: false };
       setDb(nextDb);
-      const nextActive =
-        nextDb.agenda_sale.find((s) => s.status_sale === 'Aktif') ||
-        nextDb.agenda_sale[nextDb.agenda_sale.length - 1];
-      setSelectedSaleId(nextActive?.id_sale || '');
+      setShippingActions(clearAllShippingActions());
+      setSelectedSaleId(nextDb.agenda_sale.length > 0 ? 'ALL' : '');
     } else {
       setDb((prev) => mergeDatabases(prev, incoming));
     }
@@ -587,25 +799,6 @@ export default function App() {
         'Data backup berhasil dipulihkan! Lengkapi kolom wajib profil toko yang tersisa untuk membuka semua menu.'
       );
     }
-  };
-
-  const handleResetEmpty = () => {
-    const empty = createEmptyDatabase();
-    setDb((prev) => ({
-      ...empty,
-      pengaturan_toko: prev.pengaturan_toko,
-    }));
-  };
-
-  const handleRestoreDemo = () => {
-    const demo = createSeedDatabase();
-    setDb((prev) => ({
-      ...demo,
-      pengaturan_toko: isStoreProfileComplete(prev.pengaturan_toko)
-        ? prev.pengaturan_toko
-        : demo.pengaturan_toko,
-    }));
-    setSelectedSaleId('sale_52');
   };
 
   if (!profileComplete && !welcomeDismissed) {
@@ -652,8 +845,8 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col lg:flex-row">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200 bg-white">
-        <div className="flex h-16 items-center gap-3 border-b border-slate-100 px-5">
+      <aside className="hidden lg:flex lg:w-60 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200 bg-white">
+        <div className="flex h-14 items-center gap-2.5 border-b border-slate-100 px-4">
           {db.pengaturan_toko.logo_data_url ? (
             <img
               src={db.pengaturan_toko.logo_data_url}
@@ -665,10 +858,18 @@ export default function App() {
               BC
             </div>
           )}
-          <div className="min-w-0">
+          <div className="min-w-0 flex items-center gap-1.5">
             <span className="block truncate text-base font-extrabold tracking-tight text-slate-900">
               BillCast
             </span>
+            <button
+              type="button"
+              onClick={() => navigateTo('whats_new')}
+              title={`BillCast ${APP_VERSION_LABEL} (Skema Data v${CURRENT_SCHEMA_VERSION}) — Klik untuk lihat What's New`}
+              className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600 hover:bg-blue-50 hover:text-blue-700 transition-colors"
+            >
+              {APP_VERSION_LABEL}
+            </button>
           </div>
         </div>
 
@@ -683,6 +884,8 @@ export default function App() {
                   ? navCounts.uninvoicedBuyers
                   : item.id === 'verifikasi'
                   ? navCounts.unpaidBuyers
+                  : item.id === 'pengiriman'
+                  ? navCounts.pendingResiShipments
                   : item.id === 'parkir_buyer'
                   ? navCounts.parkedBuyers
                   : 0;
@@ -757,7 +960,16 @@ export default function App() {
                     />
                     <span className="truncate">{item.label}</span>
                   </span>
-                  {isLocked && <Lock className="h-3 w-3 shrink-0 text-slate-400" />}
+                  {isLocked ? (
+                    <Lock className="h-3 w-3 shrink-0 text-slate-400" />
+                  ) : (
+                    item.id === 'whats_new' &&
+                    unreadWhatsNew && (
+                      <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">
+                        Baru
+                      </span>
+                    )
+                  )}
                 </button>
               );
             })}
@@ -801,8 +1013,16 @@ export default function App() {
       {/* Mobile Compact Header + Always-Visible Storage Bar */}
       <div className="sticky top-0 z-30 bg-white lg:hidden">
         <header className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
-          <span className="text-base font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
+          <span className="inline-flex items-center gap-1.5 text-base font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
             BillCast
+            <button
+              type="button"
+              onClick={() => navigateTo('whats_new')}
+              className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600"
+              title={`BillCast ${APP_VERSION_LABEL} — Lihat What's New`}
+            >
+              {APP_VERSION_LABEL}
+            </button>
           </span>
           <span className="text-xs font-semibold text-slate-500 truncate px-2">
             {currentNavMeta.label}
@@ -851,6 +1071,8 @@ export default function App() {
                   ? navCounts.uninvoicedBuyers
                   : item.id === 'verifikasi'
                   ? navCounts.unpaidBuyers
+                  : item.id === 'pengiriman'
+                  ? navCounts.pendingResiShipments
                   : item.id === 'parkir_buyer'
                   ? navCounts.parkedBuyers
                   : 0;
@@ -923,7 +1145,16 @@ export default function App() {
                       <Icon className="h-3.5 w-3.5 shrink-0" />
                       <span className="truncate">{item.label}</span>
                     </span>
-                    {isLocked && <Lock className="h-3 w-3 shrink-0 text-slate-400" />}
+                    {isLocked ? (
+                      <Lock className="h-3 w-3 shrink-0 text-slate-400" />
+                    ) : (
+                      item.id === 'whats_new' &&
+                      unreadWhatsNew && (
+                        <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">
+                          Baru
+                        </span>
+                      )
+                    )}
                   </button>
                 );
               })}
@@ -933,15 +1164,15 @@ export default function App() {
       )}
 
       {/* Main Content Viewport */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
+      <div className="flex-1 lg:pl-60 flex flex-col min-w-0 overflow-x-hidden">
         {/* Desktop Top Bar */}
-        <div className="hidden lg:flex h-16 items-center justify-between gap-8 border-b border-slate-200 bg-white px-8">
-          <h1 className="text-lg font-bold text-slate-900 whitespace-nowrap shrink-0">
+        <div className="hidden lg:flex h-14 items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 lg:px-6">
+          <h1 className="text-base font-bold text-slate-900 whitespace-nowrap shrink-0">
             {currentNavMeta.label}
           </h1>
 
-          <div className="flex items-center gap-4 text-xs font-medium text-slate-500 min-w-0">
-            <span className="truncate max-w-[200px]">
+          <div className="flex items-center gap-3 text-xs font-medium text-slate-500 min-w-0">
+            <span className="truncate max-w-[180px] xl:max-w-[240px]">
               {db.pengaturan_toko.nama_toko || 'Profil Toko Belum Diisi'}
             </span>
             <span className="text-slate-300" aria-hidden="true">
@@ -951,7 +1182,7 @@ export default function App() {
               type="button"
               onClick={() => navigateTo('pengaturan')}
               title="Status kapasitas penyimpanan lokal browser (~5 MB). Klik untuk Backup JSON."
-              className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold tabular-nums transition-colors hover:opacity-90 whitespace-nowrap ${storageTone.box}`}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold tabular-nums transition-colors hover:opacity-90 whitespace-nowrap ${storageTone.box}`}
             >
               <HardDrive className="h-3.5 w-3.5 shrink-0" />
               <span>
@@ -964,7 +1195,7 @@ export default function App() {
             type="button"
             onClick={() => navigateTo('rekap')}
             aria-disabled={!profileComplete}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               profileComplete
                 ? 'bg-blue-700 text-white hover:bg-blue-800'
                 : 'bg-slate-200 text-slate-500 cursor-not-allowed'
@@ -975,14 +1206,13 @@ export default function App() {
           </button>
         </div>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1320px] w-full mx-auto pb-20 lg:pb-10">
+        <main className="flex-1 p-3.5 sm:p-5 lg:p-6 max-w-[1400px] w-full mx-auto pb-20 lg:pb-8">
           {currentTab === 'dashboard' && (
             <DashboardView
               db={db}
               selectedSaleId={selectedSaleId}
               onSelectSaleId={setSelectedSaleId}
               onNavigate={navigateTo}
-              onRequestClearDemo={() => setConfirmClearDemoOpen(true)}
             />
           )}
 
@@ -990,6 +1220,7 @@ export default function App() {
             <RekapSaleView
               db={db}
               selectedSaleId={selectedSaleId}
+              shippingActions={shippingActions}
               onSelectSaleId={setSelectedSaleId}
               onCreateSale={handleCreateSale}
               onToggleSaleStatus={handleToggleSaleStatus}
@@ -999,6 +1230,7 @@ export default function App() {
               onDeleteTransaction={handleDeleteTransaction}
               onUpsertBuyer={handleUpsertBuyer}
               onOpenVerifikasi={() => navigateTo('verifikasi')}
+              onOpenPengiriman={() => navigateTo('pengiriman')}
               onToast={addToast}
             />
           )}
@@ -1009,6 +1241,7 @@ export default function App() {
               selectedSaleId={selectedSaleId}
               onSelectSaleId={setSelectedSaleId}
               onSaveSessionShipping={handleSaveSessionShipping}
+              onSetSessionCod={handleSetSessionCod}
               onUpsertBuyer={handleUpsertBuyer}
               onMarkInvoiceAction={handleMarkInvoiceAction}
               onToast={addToast}
@@ -1023,6 +1256,24 @@ export default function App() {
               onVerifyParkir={handleVerifyParkir}
               onVerifyKirim={handleVerifyKirim}
               onVerifyBatal={handleVerifyBatal}
+              onToast={addToast}
+            />
+          )}
+
+          {currentTab === 'pengiriman' && (
+            <PengirimanResiView
+              db={db}
+              selectedSaleId={selectedSaleId}
+              shippingActions={shippingActions}
+              onSelectSaleId={setSelectedSaleId}
+              onOpenRekapSale={(saleId) => {
+                setSelectedSaleId(saleId);
+                navigateTo('rekap');
+              }}
+              onUpdateShipmentTracking={handleUpdateShipmentTracking}
+              onApplyBatchResi={handleApplyBatchResi}
+              onMarkShippingAction={handleMarkShippingAction}
+              onClearShippingAction={handleClearShippingAction}
               onToast={addToast}
             />
           )}
@@ -1044,10 +1295,12 @@ export default function App() {
               onUpdateToko={handleUpdateToko}
               onImportDatabase={handleImportDatabase}
               onDeleteSale={handleDeleteSale}
-              onResetEmpty={handleResetEmpty}
-              onRestoreDemo={handleRestoreDemo}
               onToast={addToast}
             />
+          )}
+
+          {currentTab === 'whats_new' && (
+            <WhatsNewView snapshot={whatsNew} onNavigate={navigateTo} />
           )}
 
           {currentTab === 'tutorial' && <TutorialView onNavigate={navigateTo} />}
@@ -1063,27 +1316,53 @@ export default function App() {
         </main>
 
         {/* Website Standard Footer */}
-        <footer className="border-t border-slate-200 bg-white/80 px-4 py-4 pb-20 sm:px-6 lg:px-8 lg:pb-4">
-          <div className="max-w-[1320px] mx-auto flex flex-col gap-2 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-            <p>
-              <span className="font-semibold text-slate-700">BillCast</span> · Dibuat dengan AI oleh{' '}
-              <button
-                type="button"
-                onClick={() => navigateTo('about')}
-                className="font-semibold text-slate-700 hover:text-blue-700 hover:underline"
-              >
-                Om Hobbang
-              </button>{' '}
-              (
+        <footer className="border-t border-slate-200 bg-white/80 px-4 py-3.5 pb-20 sm:px-5 lg:px-6 lg:pb-3.5">
+          <div className="max-w-[1400px] mx-auto flex flex-col gap-2 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span>
+                <span className="font-semibold text-slate-700">BillCast {APP_VERSION_LABEL}</span> · Dibuat dengan AI oleh{' '}
+                <button
+                  type="button"
+                  onClick={() => navigateTo('about')}
+                  className="font-semibold text-slate-800 hover:text-blue-700 hover:underline"
+                >
+                  Om Hobbang
+                </button>
+              </span>
+              <span className="text-slate-300" aria-hidden="true">·</span>
               <a
                 href="mailto:omhobbang@gmail.com"
                 className="font-mono text-blue-700 hover:underline"
               >
                 omhobbang@gmail.com
               </a>
-              )
-            </p>
+              <span className="text-slate-300" aria-hidden="true">·</span>
+              <a
+                href="https://www.instagram.com/om_hobbang/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-mono text-pink-700 hover:underline"
+              >
+                IG @om_hobbang
+              </a>
+              <span className="text-slate-300" aria-hidden="true">·</span>
+              <a
+                href="https://www.tiktok.com/@bang_hobbang"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-mono text-slate-800 hover:underline"
+              >
+                TikTok @bang_hobbang
+              </a>
+            </div>
             <div className="flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                onClick={() => navigateTo('whats_new')}
+                className="hover:text-slate-900 hover:underline"
+              >
+                What&apos;s New
+              </button>
               <button
                 type="button"
                 onClick={() => navigateTo('tutorial')}
@@ -1150,12 +1429,15 @@ export default function App() {
         })}
       </nav>
 
-      {/* Toast Stack */}
-      <div className="fixed bottom-16 right-4 z-50 flex flex-col gap-2 lg:bottom-5 pointer-events-none">
+      {/* Toast Stack (Top-Center, non-blocking) */}
+      <div
+        aria-live="polite"
+        className="pointer-events-none fixed top-4 left-1/2 z-[60] flex w-full max-w-md -translate-x-1/2 flex-col items-center gap-2 px-4 sm:top-5"
+      >
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`pointer-events-auto flex items-center gap-2 rounded-lg border px-4 py-2.5 text-xs font-semibold shadow-lg ${
+            className={`pointer-events-none flex max-w-full items-center gap-2 rounded-lg border px-4 py-2.5 text-xs font-semibold shadow-lg ${
               t.type === 'error'
                 ? 'border-rose-200 bg-rose-50 text-rose-800'
                 : t.type === 'info'
@@ -1168,21 +1450,6 @@ export default function App() {
           </div>
         ))}
       </div>
-
-      {/* Clear Demo Data Confirmation */}
-      <ConfirmModal
-        open={confirmClearDemoOpen}
-        title="Hapus Data Contoh?"
-        description="Seluruh Agenda Sale, Transaksi, dan Database Buyer contoh akan dikosongkan agar Anda bisa mulai mencatat data toko Anda sendiri."
-        confirmLabel="Ya, Hapus Data Contoh"
-        tone="danger"
-        onConfirm={() => {
-          handleResetEmpty();
-          setConfirmClearDemoOpen(false);
-          addToast('info', 'Data contoh dihapus. Selamat mulai berjualan!');
-        }}
-        onCancel={() => setConfirmClearDemoOpen(false)}
-      />
 
       {/* Celebratory Store Profile Unlocked Modal */}
       {showProfileUnlockedModal && (
@@ -1214,7 +1481,7 @@ export default function App() {
               <p>
                 Selamat! Profil toko dan template invoice Anda sudah lengkap. Sekarang Anda sudah
                 bisa mengakses seluruh menu BillCast — mulai dari Dashboard Sale, Rekap Sale,
-                Auto-Invoice, Verifikasi Bayar, hingga Parkir &amp; Buyer.
+                Auto-Invoice, Verifikasi Bayar, Pengiriman &amp; Resi, hingga Parkir &amp; Buyer.
               </p>
               <p className="font-medium text-slate-800">
                 Semoga dagangan diecast-nya laris manis, live sale-nya ramai, dan rekapannya selalu

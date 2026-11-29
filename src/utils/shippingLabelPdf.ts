@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { buildExportFilename } from './exportFilename';
 import { formatRupiah } from './format';
 
 export interface ShippingLabelItem {
@@ -21,6 +22,7 @@ export interface ShippingLabelData {
   items: ShippingLabelItem[];
   hidePrices: boolean;
   labelTitle: string;
+  isCod?: boolean;
 }
 
 export function downloadShippingLabelPdf(data: ShippingLabelData): string {
@@ -64,6 +66,10 @@ export function downloadShippingLabelPdf(data: ShippingLabelData): string {
   y += 4;
 
   // PENGIRIM Section
+  const senderStartY = y;
+  const codReserveWidth = data.isCod ? 28 : 0;
+  const senderTextMaxWidth = contentWidth - codReserveWidth;
+
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(6.8);
   doc.setTextColor(71, 85, 105);
@@ -73,7 +79,7 @@ export function downloadShippingLabelPdf(data: ShippingLabelData): string {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(15, 23, 42);
-  const senderLines = doc.splitTextToSize(data.senderName || '-', contentWidth);
+  const senderLines = doc.splitTextToSize(data.senderName || '-', senderTextMaxWidth);
   doc.text(senderLines, margin, y);
   y += senderLines.length * 3.8;
 
@@ -81,7 +87,26 @@ export function downloadShippingLabelPdf(data: ShippingLabelData): string {
   doc.setFontSize(8);
   doc.setTextColor(51, 65, 85);
   doc.text(`WA Toko: ${data.senderPhone || '-'}`, margin, y);
+  const senderLastBaselineY = y;
   y += 3.5;
+
+  if (data.isCod) {
+    const blockTop = senderStartY - 2.3;
+    const blockBottom = senderLastBaselineY + 1.1;
+    const blockHeight = Math.max(10.5, blockBottom - blockTop);
+    const codBoxWidth = 25;
+    const codBoxX = pageWidth - margin - codBoxWidth;
+
+    doc.setDrawColor(15, 23, 42);
+    doc.setLineWidth(0.5);
+    doc.roundedRect(codBoxX, blockTop, codBoxWidth, blockHeight, 1, 1, 'S');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(22);
+    doc.setTextColor(15, 23, 42);
+    const codTextY = blockTop + blockHeight / 2 + 2.6;
+    doc.text('COD', codBoxX + codBoxWidth / 2, codTextY, { align: 'center' });
+  }
 
   // Divider
   doc.setDrawColor(203, 213, 225);
@@ -214,9 +239,7 @@ export function downloadShippingLabelPdf(data: ShippingLabelData): string {
     { align: 'center' }
   );
 
-  const safeUser = (data.username_ig || 'buyer').replace(/[^a-z0-9_-]/gi, '');
-  const dateTag = new Date().toISOString().slice(0, 10);
-  const fileName = `resi-a6-${safeUser}-${dateTag}.pdf`;
+  const fileName = buildExportFilename(['resi', 'a6', data.username_ig || 'buyer'], 'pdf');
   doc.save(fileName);
   return fileName;
 }

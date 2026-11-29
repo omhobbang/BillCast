@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { BillCastDatabase } from '../types';
+import { buildExportFilename } from './exportFilename';
 import { formatTanggal, formatWaktuSingkat } from './format';
 
 function autoFitColumns(rows: Record<string, string | number>[], minWidth = 10, maxWidth = 42) {
@@ -105,13 +106,20 @@ export function exportDatabaseToExcel(db: BillCastDatabase, saleId?: string): st
         'Nama Penerima': buyer?.nama_penerima || '-',
         'No. WA / HP': buyer?.no_wa || '-',
         'Nama Item': t.nama_item,
-        Qty: t.qty,
-        'Harga Satuan (Rp)': t.harga_satuan,
-        'Subtotal (Rp)': t.subtotal,
-        'Ongkir Sesi (Rp)': t.ongkir_dibayar_sesi,
-        'Status Bayar': t.status_bayar,
-        'Status Kirim': t.status_kirim,
+        Qty: t.qty || 1,
+        'Harga Satuan (Rp)': t.harga_satuan ?? 0,
+        'Subtotal (Rp)': t.subtotal ?? 0,
+        'Ongkir Sesi (Rp)': t.ongkir_dibayar_sesi ?? 0,
+        'Status Bayar': t.status_bayar || 'Belum Bayar',
+        'Status Kirim': t.status_kirim || 'Menunggu Verifikasi',
         'Dikirim Pada': t.status_kirim === 'Kirim' ? shippedSale : '-',
+        Ekspedisi:
+          typeof t.ekspedisi === 'string' && t.ekspedisi.trim()
+            ? t.ekspedisi.trim()
+            : t.is_cod
+            ? 'COD'
+            : '-',
+        'No. Resi': typeof t.resi === 'string' && t.resi.trim() ? t.resi.trim() : '-',
       };
     });
   appendSheet(wb, 'Transaksi', trxRows, [
@@ -129,6 +137,8 @@ export function exportDatabaseToExcel(db: BillCastDatabase, saleId?: string): st
     'Status Bayar',
     'Status Kirim',
     'Dikirim Pada',
+    'Ekspedisi',
+    'No. Resi',
   ]);
 
   // Sheet 3: Barang Parkir
@@ -174,14 +184,14 @@ export function exportDatabaseToExcel(db: BillCastDatabase, saleId?: string): st
 
   const buyerRows = scopedBuyers.map((b) => ({
     'Username IG': `@${b.username_ig}`,
-    'Status Buyer': b.status_buyer,
+    'Status Buyer': b.status_buyer || 'Aktif',
     'Keterangan Blokir': b.status_buyer === 'Blokir' ? b.alasan_blokir || '-' : '-',
     'Nama Penerima': b.nama_penerima || '-',
     'No. WA / HP': b.no_wa || '-',
     'Alamat Lengkap': b.alamat_lengkap || '-',
     'Kecamatan / Kota': b.kecamatan_kota || '-',
     'Kode Pos': b.kode_pos || '-',
-    'Saldo Ongkir Parkir (Rp)': b.saldo_ongkir_parkir,
+    'Saldo Ongkir Parkir (Rp)': b.saldo_ongkir_parkir ?? 0,
   }));
   appendSheet(wb, targetSale ? 'Data Buyer Sale Ini' : 'Database Buyer', buyerRows, [
     'Username IG',
@@ -195,20 +205,11 @@ export function exportDatabaseToExcel(db: BillCastDatabase, saleId?: string): st
     'Saldo Ongkir Parkir (Rp)',
   ]);
 
-  const dateTag = new Date().toISOString().slice(0, 10);
-  const safeStore =
-    db.pengaturan_toko.nama_toko
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'billcast';
-  const safeSaleSlug = targetSale
-    ? '-' +
-      (targetSale.nama_sale
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '') || targetSale.id_sale)
-    : '-semua-sale';
-  const fileName = `${safeStore}-rekap${safeSaleSlug}-${dateTag}.xlsx`;
+  const storeSegment = db.pengaturan_toko?.nama_toko || 'billcast';
+  const saleSegment = targetSale
+    ? targetSale.nama_sale || targetSale.id_sale
+    : 'semua-sale';
+  const fileName = buildExportFilename([storeSegment, 'rekap', saleSegment], 'xlsx');
 
   XLSX.writeFile(wb, fileName);
   return fileName;
