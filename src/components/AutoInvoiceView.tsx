@@ -19,7 +19,8 @@ import { getSessionShipping } from '../storage/db';
 import { BillCastDatabase, DatabaseBuyer, Transaksi } from '../types';
 import { formatRupiah, formatTanggal, parseNumericInput } from '../utils/format';
 import { buildExportFilename } from '../utils/exportFilename';
-import { generateInvoiceText, renderInvoiceCanvas } from '../utils/invoiceCanvas';
+import { canvasToBlob, generateInvoiceText, renderInvoiceCanvas } from '../utils/invoiceCanvas';
+import { saveImageBlobWithFallback } from '../utils/mobileImageDownload';
 
 type InvoiceBuildParams = Parameters<typeof generateInvoiceText>[0];
 
@@ -81,6 +82,38 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
   const [previewDataUrls, setPreviewDataUrls] = useState<Record<string, string>>({});
   const [copiedTextKey, setCopiedTextKey] = useState<string | null>(null);
   const [copiedDestKey, setCopiedDestKey] = useState<string | null>(null);
+  const [imageFallbackModal, setImageFallbackModal] = useState<{
+    objectUrl: string;
+    fileName: string;
+    usernameIg: string;
+  } | null>(null);
+  const activeObjectUrlsRef = useRef<Set<string>>(new Set());
+  const revokeTimersRef = useRef<number[]>([]);
+
+  const revokeTrackedObjectUrl = (url: string) => {
+    if (!url) return;
+    if (activeObjectUrlsRef.current.has(url)) {
+      URL.revokeObjectURL(url);
+      activeObjectUrlsRef.current.delete(url);
+    }
+  };
+
+  const closeImageFallbackModal = () => {
+    setImageFallbackModal((prev) => {
+      if (prev) revokeTrackedObjectUrl(prev.objectUrl);
+      return null;
+    });
+  };
+
+  useEffect(() => {
+    const urls = activeObjectUrlsRef.current;
+    const timers = revokeTimersRef.current;
+    return () => {
+      timers.forEach((timerId) => window.clearTimeout(timerId));
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
+    };
+  }, []);
 
   const toggleExpand = (sessionKey: string) => {
     setExpandedKeys((prev) => ({
@@ -270,21 +303,44 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
       focusOngkirInput(g.sessionKey);
       return;
     }
-    const params = buildInvoiceParamsForGroup(g);
-    const canvas = await renderInvoiceCanvas(params);
-    const ext = format === 'jpeg' ? 'jpg' : 'png';
-    const mime = format === 'png' ? 'image/png' : 'image/jpeg';
-    const dataUrl = canvas.toDataURL(mime, 0.94);
-    const fileName = buildExportFilename(
-      ['invoice', params.usernameIg, params.sale.id_sale],
-      ext
-    );
-    const link = document.createElement('a');
-    link.download = fileName;
-    link.href = dataUrl;
-    link.click();
-    onMarkInvoiceAction(g.id_sale, g.username_ig, 'image');
-    onToast('success', `Gambar invoice (${fileName}) diunduh.`);
+
+    try {
+      const params = buildInvoiceParamsForGroup(g);
+      const canvas = await renderInvoiceCanvas(params);
+      const ext = format === 'jpeg' ? 'jpg' : 'png';
+      const mime = format === 'png' ? 'image/png' : 'image/jpeg';
+      const fileName = buildExportFilename(
+        ['invoice', params.usernameIg, params.sale.id_sale],
+        ext
+      );
+
+      const blob = await canvasToBlob(canvas, mime, 0.94);
+      const result = saveImageBlobWithFallback(blob, fileName);
+      activeObjectUrlsRef.current.add(result.objectUrl);
+
+      onMarkInvoiceAction(g.id_sale, g.username_ig, 'image');
+
+      if (result.method === 'blob-download') {
+        const timerId = window.setTimeout(() => {
+          revokeTrackedObjectUrl(result.objectUrl);
+        }, 15000);
+        revokeTimersRef.current.push(timerId);
+        onToast('success', `Gambar invoice (${fileName}) diunduh.`);
+        return;
+      }
+
+      setImageFallbackModal((prev) => {
+        if (prev) revokeTrackedObjectUrl(prev.objectUrl);
+        return {
+          objectUrl: result.objectUrl,
+          fileName,
+          usernameIg: g.username_ig,
+        };
+      });
+      onToast('info', 'Preview gambar siap. Tekan & tahan gambar untuk menyimpan ke Foto/Galeri.');
+    } catch {
+      onToast('error', 'Gagal memproses gambar invoice. Silakan coba lagi.');
+    }
   };
 
   const handleCopyImage = async (g: (typeof allBuyerGroups)[number]) => {
@@ -397,7 +453,7 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
   }, [buyerGroups, db.invoice_actions]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 min-w-0 overflow-x-clip">
       {/* Top Sale Selector */}
       <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
@@ -466,7 +522,7 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
           )}
         </div>
       ) : (
-        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+        <div className="rounded-xl border border-slate-200 bg-white overflow-x-clip">
           {/* Search & Summary Bar */}
           <div className="flex flex-col gap-2.5 border-b border-slate-100 p-3.5 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative w-full sm:w-72">
@@ -531,87 +587,706 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
               </button>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
-                    <th className="pl-3.5 pr-2 py-2.5 whitespace-nowrap">Buyer</th>
-                    <th className="px-2.5 py-2.5 whitespace-nowrap">Status Invoice &amp; Metode</th>
-                    <th className="px-2.5 py-2.5 whitespace-nowrap">Item &amp; Total Tagihan</th>
-                    <th className="sticky right-0 z-10 bg-slate-50 border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)]">
-                      Aksi
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {buyerGroups.map((g) => {
-                    const isExpanded = Boolean(expandedKeys[g.sessionKey]);
-                    const actionStatus = db.invoice_actions?.[g.sessionKey];
-                    const hasCopiedText = Boolean(actionStatus?.text_copied);
-                    const hasSavedImage = Boolean(actionStatus?.image_saved);
-                    const hasAnyAction = hasCopiedText || hasSavedImage;
-                    const numericOngkir = getNumericOngkirForGroup(g);
-                    const ongkirInputVal = getOngkirRawForGroup(g);
-                    const saldoOngkir = g.buyer?.saldo_ongkir_parkir ?? 0;
-                    const requiresShippingInput = getRequiresShippingForGroup(g);
-                    const totalTagihan = g.subtotal + numericOngkir;
-                    const invoiceText = isExpanded
-                      ? generateInvoiceText(buildInvoiceParamsForGroup(g))
-                      : '';
-                    const previewDataUrl = previewDataUrls[g.sessionKey] || '';
+            (() => {
+              const renderExpandedPanel = (g: (typeof buyerGroups)[number]) => {
+                const numericOngkir = getNumericOngkirForGroup(g);
+                const ongkirInputVal = getOngkirRawForGroup(g);
+                const saldoOngkir = g.buyer?.saldo_ongkir_parkir ?? 0;
+                const requiresShippingInput = getRequiresShippingForGroup(g);
+                const totalTagihan = g.subtotal + numericOngkir;
+                const invoiceText = generateInvoiceText(buildInvoiceParamsForGroup(g));
+                const previewDataUrl = previewDataUrls[g.sessionKey] || '';
 
-                    return (
-                      <React.Fragment key={g.sessionKey}>
-                        <tr
-                          onClick={() => toggleExpand(g.sessionKey)}
-                          className={`group cursor-pointer transition-colors ${
-                            isExpanded ? 'bg-blue-50/40' : 'bg-white hover:bg-slate-50'
-                          }`}
+                return (
+                  <div className="space-y-4 min-w-0">
+                    {/* Buyer Address & Shipping Config Card */}
+                    <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-4 min-w-0">
+                      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between border-b border-slate-100 pb-3.5 min-w-0">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <h2 className="font-mono text-base sm:text-lg font-bold text-slate-900 break-all sm:break-normal">
+                              @{g.username_ig}
+                            </h2>
+                            {g.buyer?.nama_penerima && (
+                              <span className="text-sm font-medium text-slate-600 break-words">
+                                ({g.buyer.nama_penerima})
+                              </span>
+                            )}
+                            {isAllSales && (
+                              <span className="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800">
+                                {g.sale.nama_sale}
+                              </span>
+                            )}
+                          </div>
+                          {g.buyer?.alamat_lengkap ? (
+                            <p className="mt-1 flex items-start gap-1.5 text-xs text-slate-600 min-w-0">
+                              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                              <span className="min-w-0 break-words">
+                                {[
+                                  g.buyer.alamat_lengkap,
+                                  g.buyer.kecamatan_kota,
+                                  g.buyer.kode_pos,
+                                ]
+                                  .filter(Boolean)
+                                  .join(', ')}
+                                {g.buyer.no_wa ? ` · WA: ${g.buyer.no_wa}` : ''}
+                              </span>
+                            </p>
+                          ) : (
+                            <p className="mt-1 text-xs font-medium text-amber-700">
+                              Alamat &amp; nomor WA buyer belum tercatat di Database Buyer.
+                            </p>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => openOrToggleAddressEditor(g)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 self-start"
                         >
-                          {/* Buyer */}
-                          <td className="pl-3.5 pr-2 py-2.5 align-middle">
-                            <div className="flex items-center gap-2 min-w-[175px]">
+                          {g.buyer?.alamat_lengkap ? (
+                            <>
+                              <Edit3 className="h-3.5 w-3.5" />
+                              Edit Alamat
+                            </>
+                          ) : (
+                            <>
+                              <UserPlus className="h-3.5 w-3.5" />
+                              Isi Alamat Buyer
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      {editingAddressKey === g.sessionKey && (
+                        <form
+                          onSubmit={(e) => handleSaveBuyerAddress(e, g)}
+                          className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3.5 sm:p-4 sm:grid-cols-2"
+                        >
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-600 mb-1">
+                              Nama Penerima
+                            </label>
+                            <input
+                              type="text"
+                              value={buyerForm.nama_penerima}
+                              onChange={(e) =>
+                                setBuyerForm({ ...buyerForm, nama_penerima: e.target.value })
+                              }
+                              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-600 mb-1">
+                              No. WhatsApp
+                            </label>
+                            <input
+                              type="text"
+                              value={buyerForm.no_wa}
+                              onChange={(e) =>
+                                setBuyerForm({ ...buyerForm, no_wa: e.target.value })
+                              }
+                              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="block text-xs font-semibold text-slate-600 mb-1">
+                              Alamat Lengkap
+                            </label>
+                            <input
+                              type="text"
+                              value={buyerForm.alamat_lengkap}
+                              onChange={(e) =>
+                                setBuyerForm({ ...buyerForm, alamat_lengkap: e.target.value })
+                              }
+                              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-600 mb-1">
+                              Kecamatan / Kota
+                            </label>
+                            <input
+                              type="text"
+                              value={buyerForm.kecamatan_kota}
+                              onChange={(e) =>
+                                setBuyerForm({ ...buyerForm, kecamatan_kota: e.target.value })
+                              }
+                              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-600 mb-1">
+                              Kode Pos
+                            </label>
+                            <input
+                              type="text"
+                              value={buyerForm.kode_pos}
+                              onChange={(e) =>
+                                setBuyerForm({ ...buyerForm, kode_pos: e.target.value })
+                              }
+                              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                            />
+                          </div>
+                          <div className="sm:col-span-2 flex justify-end gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => setEditingAddressKey(null)}
+                              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600"
+                            >
+                              Batal
+                            </button>
+                            <button
+                              type="submit"
+                              className="rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
+                            >
+                              Simpan Alamat
+                            </button>
+                          </div>
+                        </form>
+                      )}
+
+                      {/* Parked Items Info Box */}
+                      {(g.parkedItems.length > 0 || saldoOngkir > 0) && (
+                        <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3.5 sm:p-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 text-amber-900 min-w-0">
+                              <Package className="h-4 w-4 shrink-0 text-amber-700" />
+                              <span className="text-xs font-bold">
+                                Daftar Barang Terparkir Sebelumnya ({g.parkedItems.length} item · Sudah
+                                Lunas)
+                              </span>
+                            </div>
+                            {saldoOngkir > 0 && (
+                              <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-xs font-semibold text-emerald-800">
+                                Ongkir Sudah Dibayar ({formatRupiah(saldoOngkir)})
+                              </span>
+                            )}
+                          </div>
+                          {g.parkedItems.length > 0 && (
+                            <ul className="mt-2.5 space-y-1 text-xs text-amber-950">
+                              {g.parkedItems.map((p) => (
+                                <li key={p.id_trx} className="flex items-center justify-between gap-2">
+                                  <span className="min-w-0 break-words">
+                                    • {p.nama_item} ({p.qty}x)
+                                  </span>
+                                  <span className="text-amber-700 shrink-0">{p.sale_name}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          <p className="mt-2 text-[11px] text-amber-800">
+                            Item parkir di atas tidak ditagih ulang di invoice ini dan akan tampil sebagai
+                            daftar titipan siap gabung kirim.
+                          </p>
+                        </div>
+                      )}
+
+                      {/* Flexible Shipping Input + Buyer Destination + Tagihan Total */}
+                      <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 sm:p-4">
+                        {/* Destination Address Preview for Easy Rate Checking */}
+                        <div className="flex flex-col gap-2.5 rounded-lg border border-slate-200 bg-white p-3.5 sm:flex-row sm:items-start sm:justify-between">
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                              <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-700" />
+                              <span>Alamat Tujuan Pengiriman (Cek Tarif Kurir / Pos)</span>
+                            </div>
+                            {g.buyer &&
+                            (g.buyer.alamat_lengkap ||
+                              g.buyer.kecamatan_kota ||
+                              g.buyer.kode_pos) ? (
+                              <>
+                                {(g.buyer.kecamatan_kota || g.buyer.kode_pos) && (
+                                  <p className="text-xs font-bold text-slate-900 break-words">
+                                    {[
+                                      g.buyer.kecamatan_kota,
+                                      g.buyer.kode_pos
+                                        ? `Kode Pos ${g.buyer.kode_pos}`
+                                        : '',
+                                    ]
+                                      .filter(Boolean)
+                                      .join(' · ')}
+                                  </p>
+                                )}
+                                {g.buyer.alamat_lengkap && (
+                                  <p className="text-xs text-slate-600 leading-relaxed break-words">
+                                    {g.buyer.alamat_lengkap}
+                                  </p>
+                                )}
+                              </>
+                            ) : (
+                              <p className="text-xs text-amber-700">
+                                Alamat / Kecamatan &amp; Kode Pos belum diisi.{' '}
+                                <button
+                                  type="button"
+                                  onClick={() => openOrToggleAddressEditor(g)}
+                                  className="font-semibold text-blue-700 underline"
+                                >
+                                  Lengkapi sekarang
+                                </button>
+                              </p>
+                            )}
+                          </div>
+
+                          {g.buyer &&
+                            (g.buyer.alamat_lengkap ||
+                              g.buyer.kecamatan_kota ||
+                              g.buyer.kode_pos) && (
                               <button
                                 type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  toggleExpand(g.sessionKey);
-                                }}
-                                aria-expanded={isExpanded}
-                                aria-label={
-                                  isExpanded
-                                    ? `Tutup detail invoice @${g.username_ig}`
-                                    : `Buka detail invoice @${g.username_ig}`
-                                }
-                                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
+                                onClick={() => handleCopyDestination(g)}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0 self-start"
                               >
-                                {isExpanded ? (
-                                  <ChevronDown className="h-3.5 w-3.5" />
+                                {copiedDestKey === g.sessionKey ? (
+                                  <>
+                                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                    Tersalin
+                                  </>
                                 ) : (
-                                  <ChevronRight className="h-3.5 w-3.5" />
+                                  <>
+                                    <Copy className="h-3.5 w-3.5" />
+                                    Salin Alamat
+                                  </>
                                 )}
                               </button>
-                              <div className="min-w-0">
-                                <p className="font-mono text-xs font-bold text-slate-900 truncate">
-                                  @{g.username_ig}
+                            )}
+                        </div>
+
+                        {/* COD Option Toggle */}
+                        <label
+                          className={`flex cursor-pointer items-start justify-between gap-3 rounded-lg border p-3 transition-colors ${
+                            g.isCodSession
+                              ? 'border-emerald-300 bg-emerald-50/70'
+                              : 'border-slate-200 bg-white hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={g.isCodSession}
+                              onChange={(e) => handleToggleCod(g, e.target.checked)}
+                              className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
+                            />
+                            <div className="min-w-0">
+                              <span className="block text-xs font-bold text-slate-900">
+                                Skema Pengiriman COD (Ketemuan / Ambil Langsung)
+                              </span>
+                              <span className="block text-[11px] text-slate-600">
+                                Pembeli tetap membayar invoice harga barang terlebih dahulu (tanpa ongkir
+                                kurir). Status <strong>COD</strong> otomatis melekat pada transaksi &amp;
+                                label pengiriman.
+                              </span>
+                            </div>
+                          </div>
+                          {g.isCodSession && (
+                            <span className="rounded border border-emerald-300 bg-white px-2 py-0.5 font-mono text-[11px] font-extrabold text-emerald-800 shrink-0">
+                              COD AKTIF
+                            </span>
+                          )}
+                        </label>
+
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-end">
+                          <div className="sm:col-span-6 min-w-0">
+                            <label
+                              htmlFor={`ongkir-sesi-${g.sessionKey}`}
+                              className="block text-xs font-semibold text-slate-700 mb-1"
+                            >
+                              {g.isCodSession
+                                ? 'Tarif Ongkir (COD — Ketemuan / Ambil Langsung)'
+                                : saldoOngkir > 0
+                                ? 'Tambahan Ongkir Sesi Ini (Opsional, Bisa Diedit)'
+                                : 'Input Tarif Ongkir Tujuan (Angka Polos)'}
+                            </label>
+                            <input
+                              ref={(el) => {
+                                ongkirInputRefs.current[g.sessionKey] = el;
+                              }}
+                              id={`ongkir-sesi-${g.sessionKey}`}
+                              type="text"
+                              inputMode="numeric"
+                              disabled={g.isCodSession}
+                              placeholder={
+                                saldoOngkir > 0 ? '0 (isi jika berat/volume naik)' : 'Contoh: 18000'
+                              }
+                              value={g.isCodSession ? '0' : ongkirInputVal}
+                              onChange={(e) => handleOngkirChange(g, e.target.value)}
+                              className={`w-full rounded-lg border px-3 py-2 font-mono text-sm font-semibold tabular-nums focus:outline-none ${
+                                g.isCodSession
+                                  ? 'border-emerald-200 bg-emerald-50/50 text-emerald-900 cursor-not-allowed'
+                                  : requiresShippingInput
+                                  ? 'border-amber-400 bg-white text-slate-900 ring-2 ring-amber-100 focus:border-blue-600'
+                                  : 'border-slate-300 bg-white text-slate-900 focus:border-blue-600'
+                              }`}
+                            />
+                            <p
+                              className={`mt-1 text-[11px] ${
+                                g.isCodSession
+                                  ? 'font-medium text-emerald-800'
+                                  : requiresShippingInput
+                                  ? 'font-semibold text-amber-800'
+                                  : 'text-slate-500'
+                              }`}
+                            >
+                              {g.isCodSession
+                                ? 'Ongkir Rp 0 karena COD. Invoice tetap menagih harga barang secara normal.'
+                                : saldoOngkir > 0
+                                ? 'Biarkan 0 jika tidak ada selisih ongkir, atau isi selisihnya jika kardus membesar.'
+                                : requiresShippingInput
+                                ? 'Wajib diisi terlebih dahulu agar tombol Salin Teks & Download Gambar aktif.'
+                                : 'Nominal otomatis tersimpan untuk proses verifikasi pembayaran.'}
+                            </p>
+                          </div>
+
+                          <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 sm:col-span-6 flex flex-wrap items-center justify-between gap-2 min-w-0">
+                            <div className="min-w-0">
+                              <p className="text-xs font-medium text-slate-500">
+                                Total Tagihan Invoice Ini
+                              </p>
+                              <p className="text-[11px] text-slate-500 tabular-nums">
+                                Barang {formatRupiah(g.subtotal)} +{' '}
+                                {g.isCodSession
+                                  ? 'COD (Ongkir Rp 0)'
+                                  : `Ongkir ${formatRupiah(numericOngkir)}`}
+                              </p>
+                            </div>
+                            <p className="font-mono text-lg sm:text-xl font-bold text-blue-700 tabular-nums shrink-0">
+                              {formatRupiah(totalTagihan)}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {requiresShippingInput && (
+                      <div className="flex flex-col gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-start gap-2 min-w-0">
+                          <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+                          <p className="leading-relaxed min-w-0 break-words">
+                            <strong>Ongkir belum diisi:</strong> Buyer{' '}
+                            <span className="font-mono font-bold">@{g.username_ig}</span> tidak
+                            memiliki saldo ongkir atau barang parkir. Silakan isi{' '}
+                            <strong>Tarif Ongkir Tujuan</strong> terlebih dahulu untuk mengaktifkan tombol{' '}
+                            <strong>Salin Teks</strong> dan <strong>Download / Salin Gambar</strong>.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => focusOngkirInput(g.sessionKey)}
+                          className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 transition-colors whitespace-nowrap shrink-0 self-start sm:self-center"
+                        >
+                          Isi Ongkir Sekarang
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Dual Output Panel: Text & Image Receipt */}
+                    <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+                      {/* Text Invoice */}
+                      <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 xl:col-span-5 flex flex-col min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                          <h3 className="text-sm font-bold text-slate-900">Teks Siap Kirim (DM / WA)</h3>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyText(g)}
+                            disabled={requiresShippingInput}
+                            title={
+                              requiresShippingInput
+                                ? 'Isi tarif ongkir tujuan terlebih dahulu'
+                                : 'Salin teks invoice'
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                          >
+                            {copiedTextKey === g.sessionKey ? (
+                              <>
+                                <Check className="h-3.5 w-3.5" />
+                                Tersalin
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" />
+                                Salin Teks
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <textarea
+                          readOnly
+                          value={invoiceText}
+                          rows={14}
+                          aria-label={`Preview Teks Invoice @${g.username_ig}`}
+                          className="w-full flex-1 rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs leading-relaxed text-slate-800 focus:outline-none"
+                        />
+                      </div>
+
+                      {/* Image Invoice */}
+                      <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 xl:col-span-7 min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <FileImage className="h-4 w-4 shrink-0 text-slate-500" />
+                            <h3 className="text-sm font-bold text-slate-900">Nota Gambar Digital</h3>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyImage(g)}
+                              disabled={requiresShippingInput}
+                              title={
+                                requiresShippingInput
+                                  ? 'Isi tarif ongkir tujuan terlebih dahulu'
+                                  : 'Salin gambar invoice'
+                              }
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                              Salin Gambar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDownloadImage(g, 'jpeg')}
+                              disabled={requiresShippingInput}
+                              title={
+                                requiresShippingInput
+                                  ? 'Isi tarif ongkir tujuan terlebih dahulu'
+                                  : 'Download gambar JPG'
+                              }
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                              Download JPG
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDownloadImage(g, 'png')}
+                              disabled={requiresShippingInput}
+                              title={
+                                requiresShippingInput
+                                  ? 'Isi tarif ongkir tujuan terlebih dahulu'
+                                  : 'Download gambar PNG'
+                              }
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 transition-colors whitespace-nowrap disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                              Download PNG
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-100 p-2.5 sm:p-3 flex justify-center">
+                          {previewDataUrl ? (
+                            <img
+                              src={previewDataUrl}
+                              alt={`Invoice gambar untuk @${g.username_ig}`}
+                              className="max-w-full max-h-[440px] w-auto h-auto object-contain rounded-md shadow-sm bg-white"
+                            />
+                          ) : (
+                            <div className="py-20 text-xs text-slate-500">Menyiapkan preview gambar...</div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              };
+
+              const renderActionButtons = (
+                g: (typeof buyerGroups)[number],
+                requiresShippingInput: boolean,
+                variant: 'mobile' | 'desktop'
+              ) => {
+                const isMobile = variant === 'mobile';
+                const baseBtn = isMobile
+                  ? 'inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold transition-colors whitespace-nowrap min-h-[38px]'
+                  : 'inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap';
+
+                return (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className={
+                      isMobile
+                        ? 'grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center'
+                        : 'inline-flex flex-wrap justify-end xl:flex-nowrap items-center gap-1.5'
+                    }
+                  >
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleCopyText(g);
+                      }}
+                      aria-disabled={requiresShippingInput}
+                      title={
+                        requiresShippingInput
+                          ? 'Isi tarif ongkir tujuan terlebih dahulu'
+                          : 'Salin teks invoice'
+                      }
+                      className={`${baseBtn} ${
+                        requiresShippingInput
+                          ? 'bg-slate-200 text-slate-500 hover:bg-slate-300'
+                          : 'bg-blue-700 text-white hover:bg-blue-800'
+                      }`}
+                    >
+                      {copiedTextKey === g.sessionKey ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 shrink-0" />
+                          <span>Tersalin</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5 shrink-0" />
+                          <span>Salin Teks</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleCopyImage(g);
+                      }}
+                      aria-disabled={requiresShippingInput}
+                      title={
+                        requiresShippingInput
+                          ? 'Isi tarif ongkir tujuan terlebih dahulu'
+                          : 'Salin gambar invoice'
+                      }
+                      className={`${baseBtn} border ${
+                        requiresShippingInput
+                          ? 'border-slate-200 bg-slate-100 text-slate-400 hover:bg-slate-200'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <Copy className="h-3.5 w-3.5 shrink-0" />
+                      <span>Salin Gambar</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleDownloadImage(g, 'jpeg');
+                      }}
+                      aria-disabled={requiresShippingInput}
+                      title={
+                        requiresShippingInput
+                          ? 'Isi tarif ongkir tujuan terlebih dahulu'
+                          : 'Download gambar JPG'
+                      }
+                      className={`${baseBtn} border ${
+                        requiresShippingInput
+                          ? 'border-slate-200 bg-slate-100 text-slate-400 hover:bg-slate-200'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <Download className="h-3.5 w-3.5 shrink-0" />
+                      <span>Download JPG</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleDownloadImage(g, 'png');
+                      }}
+                      aria-disabled={requiresShippingInput}
+                      title={
+                        requiresShippingInput
+                          ? 'Isi tarif ongkir tujuan terlebih dahulu'
+                          : 'Download gambar PNG'
+                      }
+                      className={`${baseBtn} ${
+                        requiresShippingInput
+                          ? 'bg-slate-200 text-slate-500 hover:bg-slate-300'
+                          : 'bg-slate-900 text-white hover:bg-slate-800'
+                      }`}
+                    >
+                      <Download className="h-3.5 w-3.5 shrink-0" />
+                      <span>Download PNG</span>
+                    </button>
+                  </div>
+                );
+              };
+
+              return (
+                <>
+                  {/* Mobile Portrait & Landscape Stacked Layout (< lg) */}
+                  <div className="lg:hidden divide-y divide-slate-100">
+                    {buyerGroups.map((g) => {
+                      const isExpanded = Boolean(expandedKeys[g.sessionKey]);
+                      const actionStatus = db.invoice_actions?.[g.sessionKey];
+                      const hasCopiedText = Boolean(actionStatus?.text_copied);
+                      const hasSavedImage = Boolean(actionStatus?.image_saved);
+                      const hasAnyAction = hasCopiedText || hasSavedImage;
+                      const numericOngkir = getNumericOngkirForGroup(g);
+                      const requiresShippingInput = getRequiresShippingForGroup(g);
+                      const totalTagihan = g.subtotal + numericOngkir;
+
+                      return (
+                        <div
+                          key={g.sessionKey}
+                          className={`min-w-0 transition-colors ${
+                            isExpanded ? 'bg-blue-50/30' : 'bg-white'
+                          }`}
+                        >
+                          <div
+                            onClick={() => toggleExpand(g.sessionKey)}
+                            className="p-3.5 sm:p-4 space-y-3 cursor-pointer"
+                          >
+                            {/* Top: Buyer Identity & Total Tagihan */}
+                            <div className="flex items-start justify-between gap-2.5 min-w-0">
+                              <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleExpand(g.sessionKey);
+                                  }}
+                                  aria-expanded={isExpanded}
+                                  aria-label={
+                                    isExpanded
+                                      ? `Tutup detail invoice @${g.username_ig}`
+                                      : `Buka detail invoice @${g.username_ig}`
+                                  }
+                                  className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
+                                >
+                                  {isExpanded ? (
+                                    <ChevronDown className="h-4 w-4" />
+                                  ) : (
+                                    <ChevronRight className="h-4 w-4" />
+                                  )}
+                                </button>
+                                <div className="min-w-0 flex-1">
+                                  <p className="font-mono text-xs sm:text-sm font-bold text-slate-900 break-all sm:break-normal sm:truncate">
+                                    @{g.username_ig}
+                                  </p>
+                                  {g.buyer?.nama_penerima && (
+                                    <p className="text-[11px] text-slate-500 truncate">
+                                      {g.buyer.nama_penerima}
+                                    </p>
+                                  )}
+                                  {isAllSales && (
+                                    <p className="text-[11px] font-semibold text-blue-700 truncate">
+                                      {g.sale.nama_sale}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="text-right shrink-0">
+                                <p className="font-mono text-xs sm:text-sm font-bold text-blue-700 tabular-nums">
+                                  {formatRupiah(totalTagihan)}
                                 </p>
-                                {g.buyer?.nama_penerima && (
-                                  <p className="text-[11px] text-slate-500 truncate max-w-[175px]">
-                                    {g.buyer.nama_penerima}
-                                  </p>
-                                )}
-                                {isAllSales && (
-                                  <p className="text-[11px] font-semibold text-blue-700 truncate max-w-[185px]">
-                                    {g.sale.nama_sale}
-                                  </p>
-                                )}
+                                <p className="text-[11px] text-slate-500 tabular-nums">
+                                  <span className="font-semibold text-slate-700">
+                                    {g.items.length} baris
+                                  </span>{' '}
+                                  · {g.totalQty} pcs
+                                </p>
                               </div>
                             </div>
-                          </td>
 
-                          {/* Status Invoice & COD */}
-                          <td className="px-2.5 py-2.5 align-middle">
-                            <div className="flex flex-wrap items-center gap-1.5 min-w-[185px]">
+                            {/* Middle: Status Badges & Shipping Note */}
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                               {g.isCodSession && (
                                 <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 whitespace-nowrap">
                                   COD
@@ -643,644 +1318,256 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
                                   +{g.parkedCount} parkir
                                 </span>
                               )}
+                              {requiresShippingInput ? (
+                                <span className="text-[11px] font-semibold text-amber-700 whitespace-nowrap">
+                                  · Ongkir belum diisi
+                                </span>
+                              ) : g.isCodSession ? (
+                                <span className="text-[11px] font-medium text-emerald-700 whitespace-nowrap">
+                                  · COD Rp 0
+                                </span>
+                              ) : (
+                                <span className="text-[11px] text-slate-500 whitespace-nowrap">
+                                  · Ongkir {formatRupiah(numericOngkir)}
+                                </span>
+                              )}
                             </div>
-                          </td>
 
-                          {/* Item & Total Tagihan */}
-                          <td className="px-2.5 py-2.5 align-middle whitespace-nowrap">
-                            <div className="flex flex-col">
-                              <span className="font-mono text-xs font-bold text-blue-700 tabular-nums">
-                                {formatRupiah(totalTagihan)}
-                              </span>
-                              <span className="text-[11px] text-slate-500 tabular-nums">
-                                <span className="font-semibold text-slate-700">
-                                  {g.items.length} baris
-                                </span>{' '}
-                                · {g.totalQty} pcs
-                                {requiresShippingInput ? (
-                                  <span className="ml-1.5 font-semibold text-amber-700">
-                                    · Ongkir belum diisi
-                                  </span>
-                                ) : g.isCodSession ? (
-                                  <span className="ml-1.5 text-emerald-700">· COD Rp 0</span>
-                                ) : (
-                                  <span className="ml-1.5">
-                                    · Ongkir {formatRupiah(numericOngkir)}
-                                  </span>
-                                )}
-                              </span>
+                            {/* Bottom: Action Buttons (Separate Row, Never Overlapping Buyer Info) */}
+                            <div className="pt-0.5">
+                              {renderActionButtons(g, requiresShippingInput, 'mobile')}
                             </div>
-                          </td>
+                          </div>
 
-                          {/* Direct Actions */}
-                          <td
-                            onClick={(e) => e.stopPropagation()}
-                            className={`sticky right-0 z-10 border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right align-middle whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)] transition-colors ${
-                              isExpanded ? 'bg-blue-50/40' : 'bg-white group-hover:bg-slate-50'
-                            }`}
-                          >
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void handleCopyText(g);
-                                }}
-                                aria-disabled={requiresShippingInput}
-                                title={
-                                  requiresShippingInput
-                                    ? 'Isi tarif ongkir tujuan terlebih dahulu'
-                                    : 'Salin teks invoice'
-                                }
-                                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                                  requiresShippingInput
-                                    ? 'bg-slate-200 text-slate-500 hover:bg-slate-300'
-                                    : 'bg-blue-700 text-white hover:bg-blue-800'
-                                }`}
-                              >
-                                {copiedTextKey === g.sessionKey ? (
-                                  <>
-                                    <Check className="h-3.5 w-3.5" />
-                                    Tersalin
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy className="h-3.5 w-3.5" />
-                                    Salin Teks
-                                  </>
-                                )}
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void handleCopyImage(g);
-                                }}
-                                aria-disabled={requiresShippingInput}
-                                title={
-                                  requiresShippingInput
-                                    ? 'Isi tarif ongkir tujuan terlebih dahulu'
-                                    : 'Salin gambar invoice'
-                                }
-                                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                                  requiresShippingInput
-                                    ? 'border-slate-200 bg-slate-100 text-slate-400 hover:bg-slate-200'
-                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                                }`}
-                              >
-                                <Copy className="h-3.5 w-3.5" />
-                                Salin Gambar
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void handleDownloadImage(g, 'jpeg');
-                                }}
-                                aria-disabled={requiresShippingInput}
-                                title={
-                                  requiresShippingInput
-                                    ? 'Isi tarif ongkir tujuan terlebih dahulu'
-                                    : 'Download gambar JPG'
-                                }
-                                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                                  requiresShippingInput
-                                    ? 'border-slate-200 bg-slate-100 text-slate-400 hover:bg-slate-200'
-                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                                }`}
-                              >
-                                <Download className="h-3.5 w-3.5" />
-                                Download JPG
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void handleDownloadImage(g, 'png');
-                                }}
-                                aria-disabled={requiresShippingInput}
-                                title={
-                                  requiresShippingInput
-                                    ? 'Isi tarif ongkir tujuan terlebih dahulu'
-                                    : 'Download gambar PNG'
-                                }
-                                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                                  requiresShippingInput
-                                    ? 'bg-slate-200 text-slate-500 hover:bg-slate-300'
-                                    : 'bg-slate-900 text-white hover:bg-slate-800'
-                                }`}
-                              >
-                                <Download className="h-3.5 w-3.5" />
-                                Download PNG
-                              </button>
+                          {isExpanded && (
+                            <div className="border-t border-slate-100 bg-slate-50/80 p-3 sm:p-4">
+                              {renderExpandedPanel(g)}
                             </div>
-                          </td>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Desktop Table Layout (lg and above) */}
+                  <div className="hidden lg:block overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                          <th className="pl-3.5 pr-2 py-2.5 whitespace-nowrap">Buyer</th>
+                          <th className="px-2.5 py-2.5 whitespace-nowrap">Status Invoice &amp; Metode</th>
+                          <th className="px-2.5 py-2.5 whitespace-nowrap">Item &amp; Total Tagihan</th>
+                          <th className="border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right whitespace-nowrap">
+                            Aksi
+                          </th>
                         </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {buyerGroups.map((g) => {
+                          const isExpanded = Boolean(expandedKeys[g.sessionKey]);
+                          const actionStatus = db.invoice_actions?.[g.sessionKey];
+                          const hasCopiedText = Boolean(actionStatus?.text_copied);
+                          const hasSavedImage = Boolean(actionStatus?.image_saved);
+                          const hasAnyAction = hasCopiedText || hasSavedImage;
+                          const numericOngkir = getNumericOngkirForGroup(g);
+                          const requiresShippingInput = getRequiresShippingForGroup(g);
+                          const totalTagihan = g.subtotal + numericOngkir;
 
-                        {/* Expanded Configuration & Dual Output */}
-                        {isExpanded && (
-                          <tr className="bg-slate-50/80">
-                            <td colSpan={4} className="p-3 sm:p-4 border-t border-slate-100">
-                              <div className="space-y-4">
-                                {/* Buyer Address & Shipping Config Card */}
-                                <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-4">
-                                  <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between border-b border-slate-100 pb-3.5">
-                                    <div>
-                                      <div className="flex flex-wrap items-center gap-2">
-                                        <h2 className="font-mono text-lg font-bold text-slate-900">
-                                          @{g.username_ig}
-                                        </h2>
-                                        {g.buyer?.nama_penerima && (
-                                          <span className="text-sm font-medium text-slate-600">
-                                            ({g.buyer.nama_penerima})
-                                          </span>
-                                        )}
-                                        {isAllSales && (
-                                          <span className="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800">
-                                            {g.sale.nama_sale}
-                                          </span>
-                                        )}
-                                      </div>
-                                      {g.buyer?.alamat_lengkap ? (
-                                        <p className="mt-1 flex items-start gap-1.5 text-xs text-slate-600">
-                                          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
-                                          <span>
-                                            {[
-                                              g.buyer.alamat_lengkap,
-                                              g.buyer.kecamatan_kota,
-                                              g.buyer.kode_pos,
-                                            ]
-                                              .filter(Boolean)
-                                              .join(', ')}
-                                            {g.buyer.no_wa ? ` · WA: ${g.buyer.no_wa}` : ''}
-                                          </span>
-                                        </p>
-                                      ) : (
-                                        <p className="mt-1 text-xs font-medium text-amber-700">
-                                          Alamat &amp; nomor WA buyer belum tercatat di Database Buyer.
-                                        </p>
-                                      )}
-                                    </div>
-
+                          return (
+                            <React.Fragment key={g.sessionKey}>
+                              <tr
+                                onClick={() => toggleExpand(g.sessionKey)}
+                                className={`group cursor-pointer transition-colors ${
+                                  isExpanded ? 'bg-blue-50/40' : 'bg-white hover:bg-slate-50'
+                                }`}
+                              >
+                                {/* Buyer */}
+                                <td className="pl-3.5 pr-2 py-2.5 align-middle">
+                                  <div className="flex items-center gap-2 min-w-[165px]">
                                     <button
                                       type="button"
-                                      onClick={() => openOrToggleAddressEditor(g)}
-                                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        toggleExpand(g.sessionKey);
+                                      }}
+                                      aria-expanded={isExpanded}
+                                      aria-label={
+                                        isExpanded
+                                          ? `Tutup detail invoice @${g.username_ig}`
+                                          : `Buka detail invoice @${g.username_ig}`
+                                      }
+                                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
                                     >
-                                      {g.buyer?.alamat_lengkap ? (
-                                        <>
-                                          <Edit3 className="h-3.5 w-3.5" />
-                                          Edit Alamat
-                                        </>
+                                      {isExpanded ? (
+                                        <ChevronDown className="h-3.5 w-3.5" />
                                       ) : (
-                                        <>
-                                          <UserPlus className="h-3.5 w-3.5" />
-                                          Isi Alamat Buyer
-                                        </>
+                                        <ChevronRight className="h-3.5 w-3.5" />
                                       )}
                                     </button>
-                                  </div>
-
-                                  {editingAddressKey === g.sessionKey && (
-                                    <form
-                                      onSubmit={(e) => handleSaveBuyerAddress(e, g)}
-                                      className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2"
-                                    >
-                                      <div>
-                                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                                          Nama Penerima
-                                        </label>
-                                        <input
-                                          type="text"
-                                          value={buyerForm.nama_penerima}
-                                          onChange={(e) =>
-                                            setBuyerForm({ ...buyerForm, nama_penerima: e.target.value })
-                                          }
-                                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                                        />
-                                      </div>
-                                      <div>
-                                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                                          No. WhatsApp
-                                        </label>
-                                        <input
-                                          type="text"
-                                          value={buyerForm.no_wa}
-                                          onChange={(e) =>
-                                            setBuyerForm({ ...buyerForm, no_wa: e.target.value })
-                                          }
-                                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                                        />
-                                      </div>
-                                      <div className="sm:col-span-2">
-                                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                                          Alamat Lengkap
-                                        </label>
-                                        <input
-                                          type="text"
-                                          value={buyerForm.alamat_lengkap}
-                                          onChange={(e) =>
-                                            setBuyerForm({ ...buyerForm, alamat_lengkap: e.target.value })
-                                          }
-                                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                                        />
-                                      </div>
-                                      <div>
-                                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                                          Kecamatan / Kota
-                                        </label>
-                                        <input
-                                          type="text"
-                                          value={buyerForm.kecamatan_kota}
-                                          onChange={(e) =>
-                                            setBuyerForm({ ...buyerForm, kecamatan_kota: e.target.value })
-                                          }
-                                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                                        />
-                                      </div>
-                                      <div>
-                                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                                          Kode Pos
-                                        </label>
-                                        <input
-                                          type="text"
-                                          value={buyerForm.kode_pos}
-                                          onChange={(e) =>
-                                            setBuyerForm({ ...buyerForm, kode_pos: e.target.value })
-                                          }
-                                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                                        />
-                                      </div>
-                                      <div className="sm:col-span-2 flex justify-end gap-2 pt-1">
-                                        <button
-                                          type="button"
-                                          onClick={() => setEditingAddressKey(null)}
-                                          className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600"
-                                        >
-                                          Batal
-                                        </button>
-                                        <button
-                                          type="submit"
-                                          className="rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
-                                        >
-                                          Simpan Alamat
-                                        </button>
-                                      </div>
-                                    </form>
-                                  )}
-
-                                  {/* Parked Items Info Box */}
-                                  {(g.parkedItems.length > 0 || saldoOngkir > 0) && (
-                                    <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4">
-                                      <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <div className="flex items-center gap-2 text-amber-900">
-                                          <Package className="h-4 w-4 text-amber-700" />
-                                          <span className="text-xs font-bold">
-                                            Daftar Barang Terparkir Sebelumnya ({g.parkedItems.length} item · Sudah
-                                            Lunas)
-                                          </span>
-                                        </div>
-                                        {saldoOngkir > 0 && (
-                                          <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-xs font-semibold text-emerald-800">
-                                            Ongkir Sudah Dibayar ({formatRupiah(saldoOngkir)})
-                                          </span>
-                                        )}
-                                      </div>
-                                      {g.parkedItems.length > 0 && (
-                                        <ul className="mt-2.5 space-y-1 text-xs text-amber-950">
-                                          {g.parkedItems.map((p) => (
-                                            <li key={p.id_trx} className="flex items-center justify-between gap-2">
-                                              <span>
-                                                • {p.nama_item} ({p.qty}x)
-                                              </span>
-                                              <span className="text-amber-700 shrink-0">{p.sale_name}</span>
-                                            </li>
-                                          ))}
-                                        </ul>
-                                      )}
-                                      <p className="mt-2 text-[11px] text-amber-800">
-                                        Item parkir di atas tidak ditagih ulang di invoice ini dan akan tampil sebagai
-                                        daftar titipan siap gabung kirim.
+                                    <div className="min-w-0">
+                                      <p className="font-mono text-xs font-bold text-slate-900 truncate">
+                                        @{g.username_ig}
                                       </p>
+                                      {g.buyer?.nama_penerima && (
+                                        <p className="text-[11px] text-slate-500 truncate max-w-[175px]">
+                                          {g.buyer.nama_penerima}
+                                        </p>
+                                      )}
+                                      {isAllSales && (
+                                        <p className="text-[11px] font-semibold text-blue-700 truncate max-w-[185px]">
+                                          {g.sale.nama_sale}
+                                        </p>
+                                      )}
                                     </div>
-                                  )}
+                                  </div>
+                                </td>
 
-                                  {/* Flexible Shipping Input + Buyer Destination + Tagihan Total */}
-                                  <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-                                    {/* Destination Address Preview for Easy Rate Checking */}
-                                    <div className="flex flex-col gap-2.5 rounded-lg border border-slate-200 bg-white p-3.5 sm:flex-row sm:items-start sm:justify-between">
-                                      <div className="min-w-0 space-y-1">
-                                        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-                                          <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-700" />
-                                          <span>Alamat Tujuan Pengiriman (Cek Tarif Kurir / Pos)</span>
-                                        </div>
-                                        {g.buyer &&
-                                        (g.buyer.alamat_lengkap ||
-                                          g.buyer.kecamatan_kota ||
-                                          g.buyer.kode_pos) ? (
-                                          <>
-                                            {(g.buyer.kecamatan_kota || g.buyer.kode_pos) && (
-                                              <p className="text-xs font-bold text-slate-900">
-                                                {[
-                                                  g.buyer.kecamatan_kota,
-                                                  g.buyer.kode_pos
-                                                    ? `Kode Pos ${g.buyer.kode_pos}`
-                                                    : '',
-                                                ]
-                                                  .filter(Boolean)
-                                                  .join(' · ')}
-                                              </p>
-                                            )}
-                                            {g.buyer.alamat_lengkap && (
-                                              <p className="text-xs text-slate-600 leading-relaxed">
-                                                {g.buyer.alamat_lengkap}
-                                              </p>
-                                            )}
-                                          </>
-                                        ) : (
-                                          <p className="text-xs text-amber-700">
-                                            Alamat / Kecamatan &amp; Kode Pos belum diisi.{' '}
-                                            <button
-                                              type="button"
-                                              onClick={() => openOrToggleAddressEditor(g)}
-                                              className="font-semibold text-blue-700 underline"
-                                            >
-                                              Lengkapi sekarang
-                                            </button>
-                                          </p>
-                                        )}
-                                      </div>
-
-                                      {g.buyer &&
-                                        (g.buyer.alamat_lengkap ||
-                                          g.buyer.kecamatan_kota ||
-                                          g.buyer.kode_pos) && (
-                                          <button
-                                            type="button"
-                                            onClick={() => handleCopyDestination(g)}
-                                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0 self-start"
-                                          >
-                                            {copiedDestKey === g.sessionKey ? (
-                                              <>
-                                                <Check className="h-3.5 w-3.5 text-emerald-600" />
-                                                Tersalin
-                                              </>
-                                            ) : (
-                                              <>
-                                                <Copy className="h-3.5 w-3.5" />
-                                                Salin Alamat
-                                              </>
-                                            )}
-                                          </button>
-                                        )}
-                                    </div>
-
-                                    {/* COD Option Toggle */}
-                                    <label
-                                      className={`flex cursor-pointer items-start justify-between gap-3 rounded-lg border p-3 transition-colors ${
-                                        g.isCodSession
-                                          ? 'border-emerald-300 bg-emerald-50/70'
-                                          : 'border-slate-200 bg-white hover:bg-slate-50'
-                                      }`}
-                                    >
-                                      <div className="flex items-start gap-2.5 min-w-0">
-                                        <input
-                                          type="checkbox"
-                                          checked={g.isCodSession}
-                                          onChange={(e) => handleToggleCod(g, e.target.checked)}
-                                          className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
-                                        />
-                                        <div className="min-w-0">
-                                          <span className="block text-xs font-bold text-slate-900">
-                                            Skema Pengiriman COD (Ketemuan / Ambil Langsung)
+                                {/* Status Invoice & COD */}
+                                <td className="px-2.5 py-2.5 align-middle">
+                                  <div className="flex flex-wrap items-center gap-1.5 min-w-[175px]">
+                                    {g.isCodSession && (
+                                      <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 whitespace-nowrap">
+                                        COD
+                                      </span>
+                                    )}
+                                    {!hasAnyAction ? (
+                                      <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 whitespace-nowrap">
+                                        <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                        Belum Cetak Invoice
+                                      </span>
+                                    ) : (
+                                      <>
+                                        {hasCopiedText && (
+                                          <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 whitespace-nowrap">
+                                            <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                            Sudah Salin Teks
                                           </span>
-                                          <span className="block text-[11px] text-slate-600">
-                                            Pembeli tetap membayar invoice harga barang terlebih dahulu (tanpa ongkir
-                                            kurir). Status <strong>COD</strong> otomatis melekat pada transaksi &amp;
-                                            label pengiriman.
+                                        )}
+                                        {hasSavedImage && (
+                                          <span className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 whitespace-nowrap">
+                                            <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                            Sudah Download Gambar
                                           </span>
-                                        </div>
-                                      </div>
-                                      {g.isCodSession && (
-                                        <span className="rounded border border-emerald-300 bg-white px-2 py-0.5 font-mono text-[11px] font-extrabold text-emerald-800 shrink-0">
-                                          COD AKTIF
+                                        )}
+                                      </>
+                                    )}
+                                    {g.parkedCount > 0 && (
+                                      <span className="text-[11px] font-semibold text-amber-700 whitespace-nowrap">
+                                        +{g.parkedCount} parkir
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+
+                                {/* Item & Total Tagihan */}
+                                <td className="px-2.5 py-2.5 align-middle whitespace-nowrap">
+                                  <div className="flex flex-col">
+                                    <span className="font-mono text-xs font-bold text-blue-700 tabular-nums">
+                                      {formatRupiah(totalTagihan)}
+                                    </span>
+                                    <span className="text-[11px] text-slate-500 tabular-nums">
+                                      <span className="font-semibold text-slate-700">
+                                        {g.items.length} baris
+                                      </span>{' '}
+                                      · {g.totalQty} pcs
+                                      {requiresShippingInput ? (
+                                        <span className="ml-1.5 font-semibold text-amber-700">
+                                          · Ongkir belum diisi
+                                        </span>
+                                      ) : g.isCodSession ? (
+                                        <span className="ml-1.5 text-emerald-700">· COD Rp 0</span>
+                                      ) : (
+                                        <span className="ml-1.5">
+                                          · Ongkir {formatRupiah(numericOngkir)}
                                         </span>
                                       )}
-                                    </label>
-
-                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-end">
-                                      <div className="sm:col-span-6">
-                                        <label
-                                          htmlFor={`ongkir-sesi-${g.sessionKey}`}
-                                          className="block text-xs font-semibold text-slate-700 mb-1"
-                                        >
-                                          {g.isCodSession
-                                            ? 'Tarif Ongkir (COD — Ketemuan / Ambil Langsung)'
-                                            : saldoOngkir > 0
-                                            ? 'Tambahan Ongkir Sesi Ini (Opsional, Bisa Diedit)'
-                                            : 'Input Tarif Ongkir Tujuan (Angka Polos)'}
-                                        </label>
-                                        <input
-                                          ref={(el) => {
-                                            ongkirInputRefs.current[g.sessionKey] = el;
-                                          }}
-                                          id={`ongkir-sesi-${g.sessionKey}`}
-                                          type="text"
-                                          inputMode="numeric"
-                                          disabled={g.isCodSession}
-                                          placeholder={
-                                            saldoOngkir > 0 ? '0 (isi jika berat/volume naik)' : 'Contoh: 18000'
-                                          }
-                                          value={g.isCodSession ? '0' : ongkirInputVal}
-                                          onChange={(e) => handleOngkirChange(g, e.target.value)}
-                                          className={`w-full rounded-lg border px-3 py-2 font-mono text-sm font-semibold tabular-nums focus:outline-none ${
-                                            g.isCodSession
-                                              ? 'border-emerald-200 bg-emerald-50/50 text-emerald-900 cursor-not-allowed'
-                                              : requiresShippingInput
-                                              ? 'border-amber-400 bg-white text-slate-900 ring-2 ring-amber-100 focus:border-blue-600'
-                                              : 'border-slate-300 bg-white text-slate-900 focus:border-blue-600'
-                                          }`}
-                                        />
-                                        <p
-                                          className={`mt-1 text-[11px] ${
-                                            g.isCodSession
-                                              ? 'font-medium text-emerald-800'
-                                              : requiresShippingInput
-                                              ? 'font-semibold text-amber-800'
-                                              : 'text-slate-500'
-                                          }`}
-                                        >
-                                          {g.isCodSession
-                                            ? 'Ongkir Rp 0 karena COD. Invoice tetap menagih harga barang secara normal.'
-                                            : saldoOngkir > 0
-                                            ? 'Biarkan 0 jika tidak ada selisih ongkir, atau isi selisihnya jika kardus membesar.'
-                                            : requiresShippingInput
-                                            ? 'Wajib diisi terlebih dahulu agar tombol Salin Teks & Download Gambar aktif.'
-                                            : 'Nominal otomatis tersimpan untuk proses verifikasi pembayaran.'}
-                                        </p>
-                                      </div>
-
-                                      <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 sm:col-span-6 flex items-center justify-between">
-                                        <div>
-                                          <p className="text-xs font-medium text-slate-500">
-                                            Total Tagihan Invoice Ini
-                                          </p>
-                                          <p className="text-[11px] text-slate-500 tabular-nums">
-                                            Barang {formatRupiah(g.subtotal)} +{' '}
-                                            {g.isCodSession
-                                              ? 'COD (Ongkir Rp 0)'
-                                              : `Ongkir ${formatRupiah(numericOngkir)}`}
-                                          </p>
-                                        </div>
-                                        <p className="font-mono text-xl font-bold text-blue-700 tabular-nums">
-                                          {formatRupiah(totalTagihan)}
-                                        </p>
-                                      </div>
-                                    </div>
+                                    </span>
                                   </div>
-                                </div>
+                                </td>
 
-                                {requiresShippingInput && (
-                                  <div className="flex flex-col gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between">
-                                    <div className="flex items-start gap-2">
-                                      <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
-                                      <p className="leading-relaxed">
-                                        <strong>Ongkir belum diisi:</strong> Buyer{' '}
-                                        <span className="font-mono font-bold">@{g.username_ig}</span> tidak
-                                        memiliki saldo ongkir atau barang parkir. Silakan isi{' '}
-                                        <strong>Tarif Ongkir Tujuan</strong> terlebih dahulu untuk mengaktifkan tombol{' '}
-                                        <strong>Salin Teks</strong> dan <strong>Download / Salin Gambar</strong>.
-                                      </p>
-                                    </div>
-                                    <button
-                                      type="button"
-                                      onClick={() => focusOngkirInput(g.sessionKey)}
-                                      className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 transition-colors whitespace-nowrap shrink-0 self-start sm:self-center"
-                                    >
-                                      Isi Ongkir Sekarang
-                                    </button>
-                                  </div>
-                                )}
+                                {/* Direct Actions */}
+                                <td
+                                  onClick={(e) => e.stopPropagation()}
+                                  className={`border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right align-middle transition-colors ${
+                                    isExpanded ? 'bg-blue-50/40' : 'bg-white group-hover:bg-slate-50'
+                                  }`}
+                                >
+                                  {renderActionButtons(g, requiresShippingInput, 'desktop')}
+                                </td>
+                              </tr>
 
-                                {/* Dual Output Panel: Text & Image Receipt */}
-                                <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-                                  {/* Text Invoice */}
-                                  <div className="rounded-xl border border-slate-200 bg-white p-4 xl:col-span-5 flex flex-col min-w-0">
-                                    <div className="flex items-center justify-between gap-2 mb-3">
-                                      <h3 className="text-sm font-bold text-slate-900">Teks Siap Kirim (DM / WA)</h3>
-                                      <button
-                                        type="button"
-                                        onClick={() => void handleCopyText(g)}
-                                        disabled={requiresShippingInput}
-                                        title={
-                                          requiresShippingInput
-                                            ? 'Isi tarif ongkir tujuan terlebih dahulu'
-                                            : 'Salin teks invoice'
-                                        }
-                                        className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
-                                      >
-                                        {copiedTextKey === g.sessionKey ? (
-                                          <>
-                                            <Check className="h-3.5 w-3.5" />
-                                            Tersalin
-                                          </>
-                                        ) : (
-                                          <>
-                                            <Copy className="h-3.5 w-3.5" />
-                                            Salin Teks
-                                          </>
-                                        )}
-                                      </button>
-                                    </div>
-                                    <textarea
-                                      readOnly
-                                      value={invoiceText}
-                                      rows={14}
-                                      aria-label={`Preview Teks Invoice @${g.username_ig}`}
-                                      className="w-full flex-1 rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs leading-relaxed text-slate-800 focus:outline-none"
-                                    />
-                                  </div>
-
-                                  {/* Image Invoice */}
-                                  <div className="rounded-xl border border-slate-200 bg-white p-4 xl:col-span-7 min-w-0">
-                                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                                      <div className="flex items-center gap-2">
-                                        <FileImage className="h-4 w-4 text-slate-500" />
-                                        <h3 className="text-sm font-bold text-slate-900">Nota Gambar Digital</h3>
-                                      </div>
-                                      <div className="flex flex-wrap items-center gap-2">
-                                        <button
-                                          type="button"
-                                          onClick={() => void handleCopyImage(g)}
-                                          disabled={requiresShippingInput}
-                                          title={
-                                            requiresShippingInput
-                                              ? 'Isi tarif ongkir tujuan terlebih dahulu'
-                                              : 'Salin gambar invoice'
-                                          }
-                                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
-                                        >
-                                          <Copy className="h-3.5 w-3.5" />
-                                          Salin Gambar
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => void handleDownloadImage(g, 'jpeg')}
-                                          disabled={requiresShippingInput}
-                                          title={
-                                            requiresShippingInput
-                                              ? 'Isi tarif ongkir tujuan terlebih dahulu'
-                                              : 'Download gambar JPG'
-                                          }
-                                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
-                                        >
-                                          <Download className="h-3.5 w-3.5" />
-                                          Download JPG
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => void handleDownloadImage(g, 'png')}
-                                          disabled={requiresShippingInput}
-                                          title={
-                                            requiresShippingInput
-                                              ? 'Isi tarif ongkir tujuan terlebih dahulu'
-                                              : 'Download gambar PNG'
-                                          }
-                                          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 transition-colors whitespace-nowrap disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
-                                        >
-                                          <Download className="h-3.5 w-3.5" />
-                                          Download PNG
-                                        </button>
-                                      </div>
-                                    </div>
-
-                                    <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-100 p-3 flex justify-center">
-                                      {previewDataUrl ? (
-                                        <img
-                                          src={previewDataUrl}
-                                          alt={`Invoice gambar untuk @${g.username_ig}`}
-                                          className="max-h-[440px] w-auto rounded-md shadow-sm bg-white"
-                                        />
-                                      ) : (
-                                        <div className="py-20 text-xs text-slate-500">Menyiapkan preview gambar...</div>
-                                      )}
-                                    </div>
-                                  </div>
-                                </div>
-                              </div>
-                            </td>
-                          </tr>
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                              {/* Expanded Configuration & Dual Output */}
+                              {isExpanded && (
+                                <tr className="bg-slate-50/80">
+                                  <td colSpan={4} className="p-3 sm:p-4 border-t border-slate-100">
+                                    {renderExpandedPanel(g)}
+                                  </td>
+                                </tr>
+                              )}
+                            </React.Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              );
+            })()
           )}
+        </div>
+      )}
+
+      {/* Fallback Preview Modal for Safari iOS & Restricted Mobile Browsers */}
+      {imageFallbackModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+          <div className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-2xl border border-slate-200 bg-white shadow-xl">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3">
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Simpan Gambar Invoice @{imageFallbackModal.usernameIg}
+                </h3>
+                <p className="text-[11px] leading-relaxed text-slate-600">
+                  Tekan &amp; tahan gambar di bawah untuk menyimpan ke <strong>Foto/Galeri</strong>,
+                  atau gunakan <strong>Unduh Langsung</strong> (di iPhone/Safari cek file unduhan
+                  pada aplikasi <strong>Files &gt; Downloads</strong>).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeImageFallbackModal}
+                aria-label="Tutup preview gambar"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 shrink-0"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto bg-slate-100 p-4 flex justify-center">
+              <img
+                src={imageFallbackModal.objectUrl}
+                alt={`Preview invoice @${imageFallbackModal.usernameIg}`}
+                className="max-h-[58vh] w-auto rounded-lg bg-white shadow-sm"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 px-4 py-3">
+              <a
+                href={imageFallbackModal.objectUrl}
+                download={imageFallbackModal.fileName}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 transition-colors"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Unduh Langsung
+              </a>
+              <button
+                type="button"
+                onClick={closeImageFallbackModal}
+                className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

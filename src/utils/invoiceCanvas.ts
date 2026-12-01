@@ -172,12 +172,48 @@ export async function renderInvoiceCanvas(
     82 + (buyer?.nama_penerima ? 22 : 0) + (addressLines.length > 0 ? addressLines.length * 18 + 8 : 22);
   y += buyerBoxHeight + 24;
 
+  // Session items table column geometry (measured so QTY, HARGA, SUBTOTAL never collide)
+  const tableLeftX = padX + 12;
+  const tableRightX = padX + contentWidth - 12;
+  const colGap = 20;
+  const itemToQtyGap = 18;
+
+  mCtx.font = '600 12px "Plus Jakarta Sans", sans-serif';
+  const qtyHeaderW = mCtx.measureText('QTY').width;
+  const hargaHeaderW = mCtx.measureText('HARGA').width;
+  const subtotalHeaderW = mCtx.measureText('SUBTOTAL').width;
+
+  mCtx.font = '500 13px "JetBrains Mono", monospace';
+  const maxQtyValueW = sessionItems.reduce(
+    (max, item) => Math.max(max, mCtx.measureText(`${item.qty}x`).width),
+    0
+  );
+  const maxHargaValueW = sessionItems.reduce(
+    (max, item) => Math.max(max, mCtx.measureText(formatRupiah(item.harga_satuan)).width),
+    0
+  );
+
+  mCtx.font = '600 13px "JetBrains Mono", monospace';
+  const maxSubtotalValueW = sessionItems.reduce(
+    (max, item) => Math.max(max, mCtx.measureText(formatRupiah(item.subtotal)).width),
+    0
+  );
+
+  const subtotalColW = Math.max(92, subtotalHeaderW, maxSubtotalValueW);
+  const hargaColW = Math.max(88, hargaHeaderW, maxHargaValueW);
+  const qtyColW = Math.max(36, qtyHeaderW, maxQtyValueW);
+
+  const subtotalRightX = tableRightX;
+  const hargaRightX = subtotalRightX - subtotalColW - colGap;
+  const qtyRightX = hargaRightX - hargaColW - colGap;
+  const itemMaxWidth = Math.max(220, qtyRightX - qtyColW - itemToQtyGap - tableLeftX);
+
   // Session items table header + rows
   y += 32; // Section title
   y += 34; // Table header
   mCtx.font = '500 14px "Plus Jakarta Sans", sans-serif';
   const sessionRowHeights = sessionItems.map((item) => {
-    const lines = wrapTextLines(mCtx, item.nama_item, contentWidth - 230);
+    const lines = wrapTextLines(mCtx, item.nama_item, itemMaxWidth);
     return Math.max(40, lines.length * 18 + 20);
   });
   y += sessionRowHeights.reduce((a, b) => a + b, 0) + 18;
@@ -369,11 +405,16 @@ export async function renderInvoiceCanvas(
   ctx.fillRect(padX, curY, contentWidth, 32);
   ctx.fillStyle = '#475569';
   ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('ITEM DIECAST', padX + 12, curY + 21);
-  ctx.fillText('QTY', padX + contentWidth - 205, curY + 21);
-  ctx.fillText('HARGA', padX + contentWidth - 145, curY + 21);
+  ctx.fillText('ITEM DIECAST', tableLeftX, curY + 21);
+
+  const qtyLabel = 'QTY';
+  ctx.fillText(qtyLabel, qtyRightX - ctx.measureText(qtyLabel).width, curY + 21);
+
+  const hargaLabel = 'HARGA';
+  ctx.fillText(hargaLabel, hargaRightX - ctx.measureText(hargaLabel).width, curY + 21);
+
   const subLabel = 'SUBTOTAL';
-  ctx.fillText(subLabel, padX + contentWidth - 12 - ctx.measureText(subLabel).width, curY + 21);
+  ctx.fillText(subLabel, subtotalRightX - ctx.measureText(subLabel).width, curY + 21);
   curY += 32;
 
   // Table rows
@@ -387,20 +428,23 @@ export async function renderInvoiceCanvas(
 
     ctx.fillStyle = '#0F172A';
     ctx.font = '500 14px "Plus Jakarta Sans", sans-serif';
-    const itemLines = wrapTextLines(ctx, item.nama_item, contentWidth - 230);
+    const itemLines = wrapTextLines(ctx, item.nama_item, itemMaxWidth);
     itemLines.forEach((line, lIdx) => {
-      ctx.fillText(line, padX + 12, curY + 24 + lIdx * 18);
+      ctx.fillText(line, tableLeftX, curY + 24 + lIdx * 18);
     });
 
     ctx.font = '500 13px "JetBrains Mono", monospace';
     ctx.fillStyle = '#334155';
-    ctx.fillText(`${item.qty}x`, padX + contentWidth - 202, curY + 24);
-    ctx.fillText(formatRupiah(item.harga_satuan), padX + contentWidth - 155, curY + 24);
+    const qtyStr = `${item.qty}x`;
+    ctx.fillText(qtyStr, qtyRightX - ctx.measureText(qtyStr).width, curY + 24);
+
+    const hargaStr = formatRupiah(item.harga_satuan);
+    ctx.fillText(hargaStr, hargaRightX - ctx.measureText(hargaStr).width, curY + 24);
 
     ctx.fillStyle = '#0F172A';
     ctx.font = '600 13px "JetBrains Mono", monospace';
     const subStr = formatRupiah(item.subtotal);
-    ctx.fillText(subStr, padX + contentWidth - 12 - ctx.measureText(subStr).width, curY + 24);
+    ctx.fillText(subStr, subtotalRightX - ctx.measureText(subStr).width, curY + 24);
 
     curY += rHeight;
   });
@@ -538,4 +582,45 @@ export async function renderInvoiceCanvas(
   }
 
   return canvas;
+}
+
+export function canvasToBlob(
+  canvas: HTMLCanvasElement,
+  mime: 'image/png' | 'image/jpeg',
+  quality = 0.94
+): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const fallbackFromDataUrl = () => {
+      try {
+        const dataUrl = canvas.toDataURL(mime, quality);
+        const [header, base64] = dataUrl.split(',');
+        const detectedMime = header.match(/:(.*?);/)?.[1] || mime;
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        resolve(new Blob([bytes], { type: detectedMime }));
+      } catch (err) {
+        reject(err);
+      }
+    };
+
+    if (typeof canvas.toBlob === 'function') {
+      canvas.toBlob(
+        (blob) => {
+          if (blob) {
+            resolve(blob);
+            return;
+          }
+          fallbackFromDataUrl();
+        },
+        mime,
+        quality
+      );
+      return;
+    }
+
+    fallbackFromDataUrl();
+  });
 }

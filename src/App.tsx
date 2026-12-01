@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bell,
   BookOpen,
   CheckCircle2,
   ClipboardList,
@@ -98,6 +99,46 @@ const INFO_NAV_ITEMS: Array<{
 
 const ALL_NAV_ITEMS = [...NAV_ITEMS, ...INFO_NAV_ITEMS];
 
+const HEADER_NOTIF_READ_KEY = 'billcast_header_notifications_read_v1';
+
+interface HeaderNotificationItem {
+  id: string;
+  title: string;
+  description: string;
+  targetTab: MenuTab;
+}
+
+const HEADER_NOTIFICATIONS: HeaderNotificationItem[] = [
+  {
+    id: 'whats-new-v3.1',
+    title: 'Ada pembaruan fitur',
+    description:
+      'Download invoice di HP makin aman & tampilan nota makin rapi. Lihat detail di What\'s New →',
+    targetTab: 'whats_new',
+  },
+];
+
+function loadReadNotificationIds(): string[] {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = localStorage.getItem(HEADER_NOTIF_READ_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveReadNotificationIds(ids: string[]): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(HEADER_NOTIF_READ_KEY, JSON.stringify(ids));
+  } catch {
+    // Ignore localStorage quota/access error for lightweight notification read state
+  }
+}
+
 export default function App() {
   const [db, setDb] = useState<BillCastDatabase>(() => loadDatabase());
   const [shippingActions, setShippingActions] = useState<ShippingActionsMap>(() =>
@@ -114,7 +155,14 @@ export default function App() {
   const [storageUsage, setStorageUsage] = useState<LocalStorageUsage>(() =>
     getLocalStorageUsage()
   );
+  const [readNotifIds, setReadNotifIds] = useState<string[]>(() => loadReadNotificationIds());
+  const [notifPopoverOpen, setNotifPopoverOpen] = useState(false);
+  const desktopNotifRef = useRef<HTMLDivElement>(null);
+  const mobileNotifRef = useRef<HTMLDivElement>(null);
   const unreadWhatsNew = hasUnreadWhatsNew(whatsNew);
+  const unreadNotifCount = HEADER_NOTIFICATIONS.filter(
+    (n) => !readNotifIds.includes(n.id)
+  ).length;
 
   const profileComplete = isStoreProfileComplete(db.pengaturan_toko);
   const currentTab: MenuTab = profileComplete ? activeTab : 'pengaturan';
@@ -170,6 +218,112 @@ export default function App() {
     }
     setActiveTab(tab);
   };
+
+  useEffect(() => {
+    if (!notifPopoverOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      const target = event.target as Node;
+      const insideDesktop = desktopNotifRef.current?.contains(target);
+      const insideMobile = mobileNotifRef.current?.contains(target);
+      if (!insideDesktop && !insideMobile) {
+        setNotifPopoverOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setNotifPopoverOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [notifPopoverOpen]);
+
+  const markNotificationRead = (notifId: string) => {
+    setReadNotifIds((prev) => {
+      if (prev.includes(notifId)) return prev;
+      const next = [...prev, notifId];
+      saveReadNotificationIds(next);
+      return next;
+    });
+  };
+
+  const handleMarkAllNotificationsRead = () => {
+    const allIds = HEADER_NOTIFICATIONS.map((n) => n.id);
+    setReadNotifIds(allIds);
+    saveReadNotificationIds(allIds);
+  };
+
+  const handleOpenNotificationItem = (item: HeaderNotificationItem) => {
+    markNotificationRead(item.id);
+    setNotifPopoverOpen(false);
+    setMobileMenuOpen(false);
+    navigateTo(item.targetTab);
+  };
+
+  const renderNotificationPopover = () => (
+    <div
+      role="dialog"
+      aria-label="Daftar notifikasi pembaruan"
+      className="absolute right-0 top-full mt-2 z-50 w-80 sm:w-96 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white shadow-xl"
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3.5 py-2.5">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-bold text-slate-900">Notifikasi</span>
+          {unreadNotifCount > 0 && (
+            <span className="rounded bg-blue-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-700">
+              {unreadNotifCount} belum dibaca
+            </span>
+          )}
+        </div>
+        {unreadNotifCount > 0 && (
+          <button
+            type="button"
+            onClick={handleMarkAllNotificationsRead}
+            className="text-[11px] font-semibold text-blue-700 hover:text-blue-800 hover:underline"
+          >
+            Tandai semua dibaca
+          </button>
+        )}
+      </div>
+
+      <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto p-1.5">
+        {HEADER_NOTIFICATIONS.map((item) => {
+          const isUnread = !readNotifIds.includes(item.id);
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleOpenNotificationItem(item)}
+              className={`w-full rounded-lg p-3 text-left transition-colors ${
+                isUnread
+                  ? 'bg-blue-50/70 hover:bg-blue-100/70'
+                  : 'bg-white hover:bg-slate-50'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  {isUnread && (
+                    <span className="h-2 w-2 rounded-full bg-blue-600 shrink-0" aria-hidden="true" />
+                  )}
+                  <span className="text-xs font-bold text-slate-900 truncate">{item.title}</span>
+                </div>
+                {isUnread && (
+                  <span className="rounded border border-blue-200 bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-800 shrink-0">
+                    Baru
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-600">{item.description}</p>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 
   // Global counts for navigation indicators (buyer-oriented)
   const navCounts = useMemo(() => {
@@ -1027,14 +1181,34 @@ export default function App() {
           <span className="text-xs font-semibold text-slate-500 truncate px-2">
             {currentNavMeta.label}
           </span>
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen((v) => !v)}
-            className="rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-50"
-            aria-label="Buka menu navigasi"
-          >
-            {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <div ref={mobileNotifRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifPopoverOpen((v) => !v)}
+                aria-label="Buka notifikasi pembaruan"
+                aria-expanded={notifPopoverOpen}
+                className="relative rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-50 transition-colors"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadNotifCount > 0 && (
+                  <span
+                    className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-600 ring-2 ring-white"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+              {notifPopoverOpen && renderNotificationPopover()}
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-50"
+              aria-label="Buka menu navigasi"
+            >
+              {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
+          </div>
         </header>
 
         <button
@@ -1191,19 +1365,51 @@ export default function App() {
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => navigateTo('rekap')}
-            aria-disabled={!profileComplete}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              profileComplete
-                ? 'bg-blue-700 text-white hover:bg-blue-800'
-                : 'bg-slate-200 text-slate-500 cursor-not-allowed'
-            }`}
-          >
-            {!profileComplete && <Lock className="h-3.5 w-3.5" />}
-            + Catat Sale Cepat
-          </button>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div ref={desktopNotifRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifPopoverOpen((v) => !v)}
+                aria-label="Buka notifikasi pembaruan"
+                aria-expanded={notifPopoverOpen}
+                title={
+                  unreadNotifCount > 0
+                    ? `${unreadNotifCount} notifikasi pembaruan belum dibaca`
+                    : 'Notifikasi pembaruan'
+                }
+                className={`relative inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                  notifPopoverOpen
+                    ? 'border-blue-300 bg-blue-50 text-blue-700'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                }`}
+              >
+                <Bell className="h-4 w-4" />
+                {unreadNotifCount > 0 && (
+                  <span
+                    className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 font-mono text-[9px] font-bold text-white ring-2 ring-white"
+                    aria-hidden="true"
+                  >
+                    {unreadNotifCount}
+                  </span>
+                )}
+              </button>
+              {notifPopoverOpen && renderNotificationPopover()}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => navigateTo('rekap')}
+              aria-disabled={!profileComplete}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                profileComplete
+                  ? 'bg-blue-700 text-white hover:bg-blue-800'
+                  : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+              }`}
+            >
+              {!profileComplete && <Lock className="h-3.5 w-3.5" />}
+              + Catat Sale Cepat
+            </button>
+          </div>
         </div>
 
         <main className="flex-1 p-3.5 sm:p-5 lg:p-6 max-w-[1400px] w-full mx-auto pb-20 lg:pb-8">

@@ -1,4 +1,4 @@
-export const APP_VERSION = '3';
+export const APP_VERSION = '3.1';
 export const APP_VERSION_LABEL = `v${APP_VERSION}`;
 export const CURRENT_SCHEMA_VERSION = 3;
 

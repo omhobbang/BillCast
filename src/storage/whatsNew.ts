@@ -31,34 +31,36 @@ export const WHATS_NEW_STORAGE_KEY = 'billcast_whats_new_v1';
  */
 export const CURRENT_WHATS_NEW: Omit<WhatsNewSnapshot, 'last_seen_version'> = {
   app_version: APP_VERSION,
-  released_at: '2026-11-27',
-  headline: 'BillCast v3 — Menu Pengiriman & Resi, Flag Terinfo Resi, & Smart Upload PDF',
+  released_at: '2026-12-01',
+  headline:
+    'BillCast v3.1 — Download Invoice Lebih Aman di HP, Nota Gambar Lebih Rapi & Lonceng Notifikasi',
   summary:
-    'Pembaruan ke BillCast v3 (skema data v3) memusatkan alur pengiriman akhir di menu "Pengiriman & Resi", menambahkan field ekspedisi + nomor resi berbarengan, status flag salin resi/chat ("Belum Terinfo Resi"), serta migrasi aman v1/v2 ke v3.',
+    'Pembaruan ringan BillCast v3.1 (tetap pada skema data v3) menghadirkan alur download gambar invoice yang lebih stabil di Safari iPhone & browser bawaan HP, merapikan jarak kolom HARGA dan SUBTOTAL di nota gambar, serta menambahkan lonceng notifikasi pembaruan di header.',
   highlights: [
     {
-      kategori: 'Baru',
-      judul: 'Menu Baru "Pengiriman & Resi" di Bawah Verifikasi Bayar',
-      ringkasan:
-        'Pusat pengelolaan paket berstatus Lunas & Kirim yang menampilkan data pembeli, rincian barang dikirim, nama ekspedisi, nomor resi, salin format chat, hingga cetak label A6.',
-    },
-    {
-      kategori: 'Baru',
-      judul: 'Flag Status & Filter "Belum Terinfo Resi"',
-      ringkasan:
-        'Menampilkan penanda "Sudah Salin Resi", "Sudah Salin Info Chat Buyer", dan "Belum Terinfo Resi" layaknya menu Auto-Invoice lengkap dengan tab filter "Belum Terinfo Resi" tanpa mengubah skema data utama.',
-    },
-    {
       kategori: 'Peningkatan',
-      judul: 'Smart Upload Resi PDF Lebih Fokus & Deteksi Ekspedisi Otomatis',
+      judul:
+        'Download Gambar Invoice Berbasis Blob + Preview Otomatis untuk Safari iOS & Vivo Browser',
       ringkasan:
-        'Kini otomatis membaca ekspedisi dari kode resi, header/footer halaman PDF, hingga nama file PDF, serta hanya mencocokkan buyer yang berstatus Menunggu Input Ekspedisi & Resi.',
+        'Download gambar PNG/JPG kini memakai Blob dan URL.createObjectURL() (tanpa base64 panjang dan tanpa Web Share API). Chrome Desktop & Chrome Android tetap mengunduh langsung seperti biasa, sedangkan Safari iOS dan browser bawaan HP seperti Vivo Browser otomatis membuka Modal Preview Gambar dengan panduan tekan & tahan ke Foto/Galeri, info lokasi Files > Downloads di iPhone, tombol Unduh Langsung, serta pembersihan URL.revokeObjectURL agar memori tetap aman.',
     },
     {
-      kategori: 'Peningkatan',
-      judul: 'Migrasi Otomatis Skema v1 / v2 ke v3 & Penyimpanan Hemat',
+      kategori: 'Perbaikan',
+      judul: 'Perbaikan Posisi & Jarak Kolom HARGA dan SUBTOTAL pada Nota Canvas',
       ringkasan:
-        'Data lama v1 atau v2 dimigrasikan bertahap ke skema v3 tanpa menghapus data lama, sementara What\'s New tetap terpisah dan menimpa catatan versi sebelumnya agar localStorage tetap hemat.',
+        'Koordinat dan lebar kolom QTY, HARGA, serta SUBTOTAL pada rincian item invoice dihitung otomatis dan diratakan kanan dengan jarak aman sehingga nominal ratusan ribu hingga jutaan tidak lagi saling tumpang tindih.',
+    },
+    {
+      kategori: 'Baru',
+      judul: 'Lonceng Notifikasi Pembaruan di Header Kanan Atas',
+      ringkasan:
+        'Tersedia ikon lonceng notifikasi di sebelah kiri tombol + Catat Sale Cepat dengan penanda belum dibaca, popover daftar pembaruan, tombol Tandai semua dibaca, serta penyimpanan status baca di localStorage.',
+    },
+    {
+      kategori: 'Perbaikan',
+      judul: 'Tampilan Responsif Auto-Invoice di Mobile (Portrait & Landscape)',
+      ringkasan:
+        'Susunan daftar buyer pada menu Auto-Invoice kini ditata ulang untuk layar HP mode portrait maupun landscape: detail buyer tampil di atas dan tombol aksi (Salin Teks, Salin Gambar, Download JPG, Download PNG) tersusun rapi di bawahnya tanpa menutupi data buyer maupun terpotong di tepi layar.',
     },
   ],
 };
