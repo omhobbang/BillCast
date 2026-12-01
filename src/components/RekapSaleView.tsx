@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Copy,
   Edit3,
   FileSpreadsheet,
@@ -258,12 +259,17 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'Belum Bayar' | 'Lunas' | 'Batal'>('all');
 
-  // Inline editing
+  // Inline editing & mobile detail expansion
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editUsername, setEditUsername] = useState('');
   const [editItem, setEditItem] = useState('');
   const [editQty, setEditQty] = useState('1');
   const [editPrice, setEditPrice] = useState('');
+  const [expandedTrxIds, setExpandedTrxIds] = useState<Record<string, boolean>>({});
+
+  const toggleExpandTrx = (idTrx: string) => {
+    setExpandedTrxIds((prev) => ({ ...prev, [idTrx]: !prev[idTrx] }));
+  };
 
   // Confirm delete modal, quick register buyer modal, copy resi state
   const [deleteTarget, setDeleteTarget] = useState<Transaksi | null>(null);
@@ -649,7 +655,7 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
   }, [db.transaksi, db.agenda_sale, isAllSales, activeSale]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 min-w-0 overflow-x-clip">
       {/* Agenda Sale Selector & Creator */}
       <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -1364,7 +1370,7 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
       </form>
 
       {/* Transactions Table */}
-      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+      <div className="rounded-xl border border-slate-200 bg-white overflow-x-clip">
         <div className="flex flex-col gap-3 border-b border-slate-100 p-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative w-full sm:max-w-xs">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -1411,289 +1417,597 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
-                  <th className="pl-3 pr-1.5 py-2.5 whitespace-nowrap">Waktu</th>
-                  <th className="px-2 py-2.5 whitespace-nowrap">Buyer IG</th>
-                  <th className="px-2 py-2.5">Nama Item</th>
-                  <th className="px-1.5 py-2.5 text-right whitespace-nowrap">Qty</th>
-                  <th className="px-2 py-2.5 text-right whitespace-nowrap">Harga</th>
-                  <th className="px-2 py-2.5 text-right whitespace-nowrap">Subtotal</th>
-                  <th className="px-2 py-2.5 whitespace-nowrap">Status</th>
-                  <th className="px-2 py-2.5 whitespace-nowrap">Ekspedisi &amp; Resi</th>
-                  <th className="sticky right-0 z-10 bg-slate-50 border-l border-slate-100 pl-1.5 pr-3 py-2.5 text-right whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)]">
-                    Aksi
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {saleTransactions.map((trx) => {
-                  const isEditing = editingId === trx.id_trx;
-                  const isBatal = trx.status_kirim === 'Batal';
-                  const shippedSaleName = trx.id_sale_dikirim
-                    ? trx.id_sale_dikirim === 'KIRIM_LANGSUNG'
-                      ? 'Pengiriman Langsung (Menu Parkir)'
-                      : db.agenda_sale.find((s) => s.id_sale === trx.id_sale_dikirim)?.nama_sale ||
-                        trx.id_sale_dikirim
-                    : null;
+          <>
+            {/* Mobile Portrait & Landscape Stacked List (< lg) */}
+            <div className="lg:hidden divide-y divide-slate-100">
+              {saleTransactions.map((trx) => {
+                const isEditing = editingId === trx.id_trx;
+                const isBatal = trx.status_kirim === 'Batal';
+                const isExpanded = Boolean(expandedTrxIds[trx.id_trx]);
+                const shippedSaleName = trx.id_sale_dikirim
+                  ? trx.id_sale_dikirim === 'KIRIM_LANGSUNG'
+                    ? 'Pengiriman Langsung (Menu Parkir)'
+                    : db.agenda_sale.find((s) => s.id_sale === trx.id_sale_dikirim)?.nama_sale ||
+                      trx.id_sale_dikirim
+                  : null;
+                const originSaleName = saleNameMap.get(trx.id_sale) || trx.id_sale;
 
-                  if (isEditing) {
-                    return (
-                      <tr key={trx.id_trx} className="bg-blue-50">
-                        <td className="pl-3.5 pr-2.5 py-2 font-mono text-[11px] text-slate-500 whitespace-nowrap">
-                          {formatWaktuSingkat(trx.waktu_input)}
-                        </td>
-                        <td className="px-2.5 py-2">
+                if (isEditing) {
+                  return (
+                    <div key={trx.id_trx} className="bg-blue-50/70 p-3.5 sm:p-4 space-y-3 min-w-0">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-blue-800">
+                          Edit Baris Transaksi · {formatWaktuSingkat(trx.waktu_input)}
+                        </span>
+                        <span className="font-mono text-xs font-bold text-slate-900 tabular-nums">
+                          Subtotal:{' '}
+                          {formatRupiah(
+                            Math.max(1, parseInt(editQty, 10) || 1) * parseNumericInput(editPrice)
+                          )}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+                        <div className="sm:col-span-4 min-w-0">
+                          <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                            Username IG
+                          </label>
                           <input
                             type="text"
                             value={editUsername}
                             onChange={(e) => setEditUsername(e.target.value)}
-                            className="w-28 rounded border border-blue-400 bg-white px-2 py-1 font-mono text-xs font-semibold"
+                            className="w-full rounded-lg border border-blue-400 bg-white px-2.5 py-1.5 font-mono text-xs font-semibold"
                           />
-                        </td>
-                        <td className="px-2.5 py-2">
+                        </div>
+                        <div className="sm:col-span-4 min-w-0">
+                          <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                            Nama Item
+                          </label>
                           <input
                             type="text"
                             value={editItem}
                             onChange={(e) => setEditItem(e.target.value)}
-                            className="w-full min-w-[160px] rounded border border-blue-400 bg-white px-2 py-1 text-xs"
+                            className="w-full rounded-lg border border-blue-400 bg-white px-2.5 py-1.5 text-xs"
                           />
-                        </td>
-                        <td className="px-2 py-2 text-right">
-                          <input
-                            type="number"
-                            min={1}
-                            value={editQty}
-                            onChange={(e) => setEditQty(e.target.value)}
-                            className="w-12 rounded border border-blue-400 bg-white px-1.5 py-1 text-right font-mono text-xs"
-                          />
-                        </td>
-                        <td className="px-2.5 py-2 text-right">
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            value={editPrice}
-                            onChange={(e) => setEditPrice(e.target.value.replace(/[^\d]/g, ''))}
-                            className="w-22 rounded border border-blue-400 bg-white px-2 py-1 text-right font-mono text-xs"
-                          />
-                        </td>
-                        <td className="px-2.5 py-2 text-right font-mono text-xs font-bold text-slate-900 tabular-nums whitespace-nowrap">
-                          {formatRupiah(
-                            Math.max(1, parseInt(editQty, 10) || 1) * parseNumericInput(editPrice)
-                          )}
-                        </td>
-                        <td className="px-2.5 py-2 whitespace-nowrap">
-                          <span className="text-xs text-blue-700 font-medium">Mengedit...</span>
-                        </td>
-                        <td className="px-2 py-2 text-xs text-slate-500 max-w-[165px]">
-                          {trx.ekspedisi?.trim() && trx.resi?.trim() ? (
-                            <div className="flex flex-col items-start gap-1">
-                              <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 whitespace-nowrap">
-                                {trx.ekspedisi}
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 sm:col-span-4">
+                          <div className="min-w-0">
+                            <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                              Qty
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              value={editQty}
+                              onChange={(e) => setEditQty(e.target.value)}
+                              className="w-full rounded-lg border border-blue-400 bg-white px-2 py-1.5 text-right font-mono text-xs"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                              Harga
+                            </label>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={editPrice}
+                              onChange={(e) => setEditPrice(e.target.value.replace(/[^\d]/g, ''))}
+                              className="w-full rounded-lg border border-blue-400 bg-white px-2 py-1.5 text-right font-mono text-xs"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(null)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 min-h-[36px]"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          Batal
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => saveInlineEdit(trx)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 min-h-[36px]"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          Simpan
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={trx.id_trx}
+                    className={`min-w-0 transition-colors ${
+                      isBatal ? 'bg-slate-50' : isExpanded ? 'bg-blue-50/20' : 'bg-white'
+                    }`}
+                  >
+                    <div
+                      onClick={() => toggleExpandTrx(trx.id_trx)}
+                      className="p-3.5 sm:p-4 space-y-2.5 cursor-pointer"
+                    >
+                      {/* Top: Buyer IG & Item on left, Subtotal & Qty on right */}
+                      <div className="flex items-start justify-between gap-2.5 min-w-0">
+                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleExpandTrx(trx.id_trx);
+                            }}
+                            aria-expanded={isExpanded}
+                            aria-label={
+                              isExpanded
+                                ? `Tutup rincian transaksi @${trx.username_ig}`
+                                : `Buka rincian transaksi @${trx.username_ig}`
+                            }
+                            className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
+                          >
+                            {isExpanded ? (
+                              <ChevronDown className="h-4 w-4" />
+                            ) : (
+                              <ChevronRight className="h-4 w-4" />
+                            )}
+                          </button>
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                              <span
+                                className={`font-mono text-xs sm:text-sm font-bold break-all sm:break-normal ${
+                                  blockedSet.has(trx.username_ig)
+                                    ? 'line-through text-rose-600'
+                                    : isBatal
+                                    ? 'text-slate-400'
+                                    : 'text-slate-900'
+                                }`}
+                              >
+                                @{trx.username_ig}
                               </span>
-                              <span className="font-mono text-[11px] font-bold text-slate-700 whitespace-nowrap">
-                                {trx.resi}
-                              </span>
+                              {blockedSet.has(trx.username_ig) && (
+                                <BuyerStatusBadge status="Blokir" />
+                              )}
                             </div>
-                          ) : (
-                            <span className="font-mono whitespace-nowrap">{trx.resi || '-'}</span>
+                            <p
+                              className={`mt-0.5 text-xs font-medium break-words ${
+                                isBatal ? 'line-through text-slate-400' : 'text-slate-800'
+                              }`}
+                            >
+                              {trx.nama_item}
+                            </p>
+                            {isAllSales && (
+                              <p className="mt-0.5 text-[11px] font-semibold text-blue-700 truncate">
+                                {originSaleName}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <p
+                            className={`font-mono text-xs sm:text-sm font-bold tabular-nums ${
+                              isBatal ? 'line-through text-slate-400' : 'text-slate-900'
+                            }`}
+                          >
+                            {formatRupiah(trx.subtotal)}
+                          </p>
+                          <p className="text-[11px] font-mono text-slate-500 tabular-nums">
+                            {trx.qty}x · {formatRupiah(trx.harga_satuan)}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Middle: Status, Waktu & Tracking */}
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        <BayarBadge status={trx.status_bayar} />
+                        <KirimBadge status={trx.status_kirim} />
+                        <span className="font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                          · {formatWaktuSingkat(trx.waktu_input)}
+                        </span>
+                        {!isBatal &&
+                          trx.status_bayar === 'Lunas' &&
+                          trx.status_kirim === 'Kirim' &&
+                          trx.resi && (
+                            <span className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-800 max-w-full break-all">
+                              {trx.ekspedisi?.trim() ? `${trx.ekspedisi} · ` : ''}
+                              {trx.resi}
+                            </span>
                           )}
-                        </td>
-                        <td className="sticky right-0 z-10 bg-blue-50 border-l border-blue-100 pl-2.5 pr-3.5 py-2 text-right whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)]">
-                          <div className="inline-flex items-center gap-1">
+                      </div>
+
+                      {/* Bottom: Row Actions */}
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="flex flex-wrap items-center gap-2 pt-0.5"
+                      >
+                        {!isBatal &&
+                          trx.status_bayar === 'Lunas' &&
+                          trx.status_kirim === 'Kirim' &&
+                          (trx.resi ? (
                             <button
                               type="button"
-                              onClick={() => saveInlineEdit(trx)}
-                              className="rounded-md bg-blue-700 p-1.5 text-white hover:bg-blue-800"
-                              title="Simpan Perubahan"
+                              onClick={() => void handleCopyResi(trx)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 transition-colors min-h-[36px] whitespace-nowrap"
                             >
-                              <Check className="h-3.5 w-3.5" />
+                              {copiedResiId === trx.id_trx ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                  Resi Tersalin
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3.5 w-3.5" />
+                                  Salin Resi
+                                </>
+                              )}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={onOpenPengiriman}
+                              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 transition-colors min-h-[36px] whitespace-nowrap"
+                            >
+                              Input Resi →
+                            </button>
+                          ))}
+
+                        <button
+                          type="button"
+                          onClick={() => startInlineEdit(trx)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 transition-colors min-h-[36px] whitespace-nowrap"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDuplicate(trx)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 transition-colors min-h-[36px] whitespace-nowrap"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                          Duplikat
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(trx)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 transition-colors min-h-[36px] whitespace-nowrap"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Hapus
+                        </button>
+                      </div>
+                    </div>
+
+                    {isExpanded && (
+                      <div className="border-t border-slate-100 bg-slate-50/80 px-3.5 py-3 text-xs space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-slate-600">
+                          <span>Agenda Sale:</span>
+                          <span className="font-semibold text-slate-900">{originSaleName}</span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-slate-600">
+                          <span>Rincian Harga:</span>
+                          <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                            {trx.qty} pcs × {formatRupiah(trx.harga_satuan)} ={' '}
+                            {formatRupiah(trx.subtotal)}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-slate-600">
+                          <span>Status Pengiriman &amp; Resi:</span>
+                          <span className="font-medium text-slate-800">
+                            {isBatal
+                              ? 'Dibatalkan'
+                              : trx.status_bayar !== 'Lunas'
+                              ? 'Menunggu pembayaran lunas'
+                              : trx.status_kirim !== 'Kirim'
+                              ? 'Menunggu dikirim (Parkir)'
+                              : trx.resi
+                              ? `${trx.ekspedisi ? `${trx.ekspedisi} · ` : ''}${trx.resi}`
+                              : 'Belum input resi'}
+                          </span>
+                        </div>
+                        {trx.status_kirim === 'Kirim' &&
+                          shippedSaleName &&
+                          trx.id_sale_dikirim !== trx.id_sale && (
+                            <p className="text-[11px] font-medium text-blue-700">
+                              Gabung dikirim di: {shippedSaleName}
+                            </p>
+                          )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table Layout (lg and above) */}
+            <div className="hidden lg:block overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                    <th className="pl-3 pr-1.5 py-2.5 whitespace-nowrap">Waktu</th>
+                    <th className="px-2 py-2.5 whitespace-nowrap">Buyer IG</th>
+                    <th className="px-2 py-2.5">Nama Item</th>
+                    <th className="px-1.5 py-2.5 text-right whitespace-nowrap">Qty</th>
+                    <th className="px-2 py-2.5 text-right whitespace-nowrap">Harga</th>
+                    <th className="px-2 py-2.5 text-right whitespace-nowrap">Subtotal</th>
+                    <th className="px-2 py-2.5 whitespace-nowrap">Status</th>
+                    <th className="px-2 py-2.5 whitespace-nowrap">Ekspedisi &amp; Resi</th>
+                    <th className="border-l border-slate-100 pl-1.5 pr-3 py-2.5 text-right whitespace-nowrap">
+                      Aksi
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {saleTransactions.map((trx) => {
+                    const isEditing = editingId === trx.id_trx;
+                    const isBatal = trx.status_kirim === 'Batal';
+                    const shippedSaleName = trx.id_sale_dikirim
+                      ? trx.id_sale_dikirim === 'KIRIM_LANGSUNG'
+                        ? 'Pengiriman Langsung (Menu Parkir)'
+                        : db.agenda_sale.find((s) => s.id_sale === trx.id_sale_dikirim)?.nama_sale ||
+                          trx.id_sale_dikirim
+                      : null;
+
+                    if (isEditing) {
+                      return (
+                        <tr key={trx.id_trx} className="bg-blue-50">
+                          <td className="pl-3.5 pr-2.5 py-2 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                            {formatWaktuSingkat(trx.waktu_input)}
+                          </td>
+                          <td className="px-2.5 py-2">
+                            <input
+                              type="text"
+                              value={editUsername}
+                              onChange={(e) => setEditUsername(e.target.value)}
+                              className="w-28 rounded border border-blue-400 bg-white px-2 py-1 font-mono text-xs font-semibold"
+                            />
+                          </td>
+                          <td className="px-2.5 py-2">
+                            <input
+                              type="text"
+                              value={editItem}
+                              onChange={(e) => setEditItem(e.target.value)}
+                              className="w-full min-w-[160px] rounded border border-blue-400 bg-white px-2 py-1 text-xs"
+                            />
+                          </td>
+                          <td className="px-2 py-2 text-right">
+                            <input
+                              type="number"
+                              min={1}
+                              value={editQty}
+                              onChange={(e) => setEditQty(e.target.value)}
+                              className="w-12 rounded border border-blue-400 bg-white px-1.5 py-1 text-right font-mono text-xs"
+                            />
+                          </td>
+                          <td className="px-2.5 py-2 text-right">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={editPrice}
+                              onChange={(e) => setEditPrice(e.target.value.replace(/[^\d]/g, ''))}
+                              className="w-22 rounded border border-blue-400 bg-white px-2 py-1 text-right font-mono text-xs"
+                            />
+                          </td>
+                          <td className="px-2.5 py-2 text-right font-mono text-xs font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                            {formatRupiah(
+                              Math.max(1, parseInt(editQty, 10) || 1) * parseNumericInput(editPrice)
+                            )}
+                          </td>
+                          <td className="px-2.5 py-2 whitespace-nowrap">
+                            <span className="text-xs text-blue-700 font-medium">Mengedit...</span>
+                          </td>
+                          <td className="px-2 py-2 text-xs text-slate-500 max-w-[165px]">
+                            {trx.ekspedisi?.trim() && trx.resi?.trim() ? (
+                              <div className="flex flex-col items-start gap-1">
+                                <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 whitespace-nowrap">
+                                  {trx.ekspedisi}
+                                </span>
+                                <span className="font-mono text-[11px] font-bold text-slate-700 whitespace-nowrap">
+                                  {trx.resi}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="font-mono whitespace-nowrap">{trx.resi || '-'}</span>
+                            )}
+                          </td>
+                          <td className="bg-blue-50 border-l border-blue-100 pl-2.5 pr-3.5 py-2 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => saveInlineEdit(trx)}
+                                className="rounded-md bg-blue-700 p-1.5 text-white hover:bg-blue-800"
+                                title="Simpan Perubahan"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingId(null)}
+                                className="rounded-md border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-100"
+                                title="Batal Edit"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    }
+
+                    return (
+                      <tr
+                        key={trx.id_trx}
+                        className={`group transition-colors ${
+                          isBatal ? 'bg-slate-50' : 'bg-white hover:bg-slate-50'
+                        }`}
+                      >
+                        <td
+                          className={`pl-3 pr-1.5 py-2.5 font-mono text-[11px] tabular-nums whitespace-nowrap ${
+                            isBatal ? 'text-slate-400' : 'text-slate-500'
+                          }`}
+                        >
+                          {formatWaktuSingkat(trx.waktu_input)}
+                        </td>
+                        <td className="px-2 py-2.5 font-mono text-xs font-bold whitespace-nowrap">
+                          <div className="flex items-center gap-1">
+                            <span
+                              className={
+                                blockedSet.has(trx.username_ig)
+                                  ? 'line-through text-rose-600'
+                                  : isBatal
+                                  ? 'text-slate-400'
+                                  : 'text-slate-900'
+                              }
+                            >
+                              @{trx.username_ig}
+                            </span>
+                            {blockedSet.has(trx.username_ig) && (
+                              <BuyerStatusBadge status="Blokir" />
+                            )}
+                          </div>
+                        </td>
+                        <td
+                          className={`px-2 py-2.5 min-w-[130px] max-w-[190px] font-medium ${
+                            isBatal ? 'line-through text-slate-400' : 'text-slate-800'
+                          }`}
+                        >
+                          <div>{trx.nama_item}</div>
+                          {isAllSales && (
+                            <p className="mt-0.5 text-[10px] font-semibold text-blue-700 truncate">
+                              {saleNameMap.get(trx.id_sale) || trx.id_sale}
+                            </p>
+                          )}
+                        </td>
+                        <td
+                          className={`px-1.5 py-2.5 text-right font-mono text-xs font-semibold tabular-nums ${
+                            isBatal ? 'text-slate-400' : 'text-slate-700'
+                          }`}
+                        >
+                          {trx.qty}
+                        </td>
+                        <td
+                          className={`px-2 py-2.5 text-right font-mono text-xs tabular-nums whitespace-nowrap ${
+                            isBatal ? 'text-slate-400' : 'text-slate-600'
+                          }`}
+                        >
+                          {formatRupiah(trx.harga_satuan)}
+                        </td>
+                        <td
+                          className={`px-2 py-2.5 text-right font-mono text-xs font-bold tabular-nums whitespace-nowrap ${
+                            isBatal ? 'line-through text-slate-400' : 'text-slate-900'
+                          }`}
+                        >
+                          {formatRupiah(trx.subtotal)}
+                        </td>
+                        <td className="px-2 py-2.5">
+                          <div className="flex flex-wrap items-center gap-1">
+                            <BayarBadge status={trx.status_bayar} />
+                            <KirimBadge status={trx.status_kirim} />
+                          </div>
+                          {trx.status_kirim === 'Kirim' &&
+                            shippedSaleName &&
+                            trx.id_sale_dikirim !== trx.id_sale && (
+                              <p className="mt-1 text-[11px] text-blue-700">
+                                Gabung dikirim di: {shippedSaleName}
+                              </p>
+                            )}
+                        </td>
+                        <td className="px-2 py-2.5 max-w-[165px]">
+                          {isBatal ? (
+                            <span className="text-xs text-slate-300">-</span>
+                          ) : trx.status_bayar !== 'Lunas' ? (
+                            <span
+                              className="text-[11px] text-slate-400 whitespace-nowrap"
+                              title="Ekspedisi & resi aktif setelah pembayaran Lunas dan status kirim Kirim"
+                            >
+                              Menunggu lunas
+                            </span>
+                          ) : trx.status_kirim !== 'Kirim' ? (
+                            <span
+                              className="text-[11px] text-slate-400 whitespace-nowrap"
+                              title="Barang masih berstatus Parkir / belum dikirim."
+                            >
+                              Menunggu dikirim
+                            </span>
+                          ) : trx.resi ? (
+                            <div className="flex flex-col items-start gap-1">
+                              {trx.ekspedisi?.trim() && (
+                                <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 whitespace-nowrap">
+                                  {trx.ekspedisi}
+                                </span>
+                              )}
+                              <div className="inline-flex items-center gap-1 whitespace-nowrap">
+                                <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-800">
+                                  {trx.resi}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCopyResi(trx)}
+                                  className="rounded p-1 text-slate-500 hover:bg-blue-50 hover:text-blue-700 transition-colors"
+                                  title="Salin nomor resi ke clipboard"
+                                >
+                                  {copiedResiId === trx.id_trx ? (
+                                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                  ) : (
+                                    <Copy className="h-3.5 w-3.5" />
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={onOpenPengiriman}
+                              className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 transition-colors whitespace-nowrap"
+                              title="Kelola ekspedisi & nomor resi di menu Pengiriman & Resi"
+                            >
+                              Input Resi →
+                            </button>
+                          )}
+                        </td>
+                        <td
+                          className={`border-l border-slate-100 pl-1.5 pr-3 py-2.5 text-right whitespace-nowrap transition-colors ${
+                            isBatal ? 'bg-slate-50' : 'bg-white group-hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="inline-flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => startInlineEdit(trx)}
+                              className="rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+                              title="Edit cepat"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
                             </button>
                             <button
                               type="button"
-                              onClick={() => setEditingId(null)}
-                              className="rounded-md border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-100"
-                              title="Batal Edit"
+                              onClick={() => handleDuplicate(trx)}
+                              className="rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+                              title="Duplikat baris"
                             >
-                              <X className="h-3.5 w-3.5" />
+                              <Copy className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(trx)}
+                              className="rounded-md p-1 text-slate-500 hover:bg-rose-50 hover:text-rose-700 transition-colors"
+                              title="Hapus permanen"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </div>
                         </td>
                       </tr>
                     );
-                  }
-
-                  return (
-                    <tr
-                      key={trx.id_trx}
-                      className={`group transition-colors ${
-                        isBatal ? 'bg-slate-50' : 'bg-white hover:bg-slate-50'
-                      }`}
-                    >
-                      <td
-                        className={`pl-3 pr-1.5 py-2.5 font-mono text-[11px] tabular-nums whitespace-nowrap ${
-                          isBatal ? 'text-slate-400' : 'text-slate-500'
-                        }`}
-                      >
-                        {formatWaktuSingkat(trx.waktu_input)}
-                      </td>
-                      <td className="px-2 py-2.5 font-mono text-xs font-bold whitespace-nowrap">
-                        <div className="flex items-center gap-1">
-                          <span
-                            className={
-                              blockedSet.has(trx.username_ig)
-                                ? 'line-through text-rose-600'
-                                : isBatal
-                                ? 'text-slate-400'
-                                : 'text-slate-900'
-                            }
-                          >
-                            @{trx.username_ig}
-                          </span>
-                          {blockedSet.has(trx.username_ig) && (
-                            <BuyerStatusBadge status="Blokir" />
-                          )}
-                        </div>
-                      </td>
-                      <td
-                        className={`px-2 py-2.5 min-w-[130px] max-w-[190px] font-medium ${
-                          isBatal ? 'line-through text-slate-400' : 'text-slate-800'
-                        }`}
-                      >
-                        <div>{trx.nama_item}</div>
-                        {isAllSales && (
-                          <p className="mt-0.5 text-[10px] font-semibold text-blue-700 truncate">
-                            {saleNameMap.get(trx.id_sale) || trx.id_sale}
-                          </p>
-                        )}
-                      </td>
-                      <td
-                        className={`px-1.5 py-2.5 text-right font-mono text-xs font-semibold tabular-nums ${
-                          isBatal ? 'text-slate-400' : 'text-slate-700'
-                        }`}
-                      >
-                        {trx.qty}
-                      </td>
-                      <td
-                        className={`px-2 py-2.5 text-right font-mono text-xs tabular-nums whitespace-nowrap ${
-                          isBatal ? 'text-slate-400' : 'text-slate-600'
-                        }`}
-                      >
-                        {formatRupiah(trx.harga_satuan)}
-                      </td>
-                      <td
-                        className={`px-2 py-2.5 text-right font-mono text-xs font-bold tabular-nums whitespace-nowrap ${
-                          isBatal ? 'line-through text-slate-400' : 'text-slate-900'
-                        }`}
-                      >
-                        {formatRupiah(trx.subtotal)}
-                      </td>
-                      <td className="px-2 py-2.5">
-                        <div className="flex flex-wrap items-center gap-1">
-                          <BayarBadge status={trx.status_bayar} />
-                          <KirimBadge status={trx.status_kirim} />
-                        </div>
-                        {trx.status_kirim === 'Kirim' &&
-                          shippedSaleName &&
-                          trx.id_sale_dikirim !== trx.id_sale && (
-                            <p className="mt-1 text-[11px] text-blue-700">
-                              Gabung dikirim di: {shippedSaleName}
-                            </p>
-                          )}
-                      </td>
-                      <td className="px-2 py-2.5 max-w-[165px]">
-                        {isBatal ? (
-                          <span className="text-xs text-slate-300">-</span>
-                        ) : trx.status_bayar !== 'Lunas' ? (
-                          <span
-                            className="text-[11px] text-slate-400 whitespace-nowrap"
-                            title="Ekspedisi & resi aktif setelah pembayaran Lunas dan status kirim Kirim"
-                          >
-                            Menunggu lunas
-                          </span>
-                        ) : trx.status_kirim !== 'Kirim' ? (
-                          <span
-                            className="text-[11px] text-slate-400 whitespace-nowrap"
-                            title="Barang masih berstatus Parkir / belum dikirim."
-                          >
-                            Menunggu dikirim
-                          </span>
-                        ) : trx.resi ? (
-                          <div className="flex flex-col items-start gap-1">
-                            {trx.ekspedisi?.trim() && (
-                              <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 whitespace-nowrap">
-                                {trx.ekspedisi}
-                              </span>
-                            )}
-                            <div className="inline-flex items-center gap-1 whitespace-nowrap">
-                              <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-800">
-                                {trx.resi}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => void handleCopyResi(trx)}
-                                className="rounded p-1 text-slate-500 hover:bg-blue-50 hover:text-blue-700 transition-colors"
-                                title="Salin nomor resi ke clipboard"
-                              >
-                                {copiedResiId === trx.id_trx ? (
-                                  <Check className="h-3.5 w-3.5 text-emerald-600" />
-                                ) : (
-                                  <Copy className="h-3.5 w-3.5" />
-                                )}
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={onOpenPengiriman}
-                            className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 transition-colors whitespace-nowrap"
-                            title="Kelola ekspedisi & nomor resi di menu Pengiriman & Resi"
-                          >
-                            Input Resi →
-                          </button>
-                        )}
-                      </td>
-                      <td
-                        className={`sticky right-0 z-10 border-l border-slate-100 pl-1.5 pr-3 py-2.5 text-right whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)] transition-colors ${
-                          isBatal ? 'bg-slate-50' : 'bg-white group-hover:bg-slate-50'
-                        }`}
-                      >
-                        <div className="inline-flex items-center gap-0.5">
-                          <button
-                            type="button"
-                            onClick={() => startInlineEdit(trx)}
-                            className="rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors"
-                            title="Edit cepat"
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDuplicate(trx)}
-                            className="rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors"
-                            title="Duplikat baris"
-                          >
-                            <Copy className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(trx)}
-                            className="rounded-md p-1 text-slate-500 hover:bg-rose-50 hover:text-rose-700 transition-colors"
-                            title="Hapus permanen"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 

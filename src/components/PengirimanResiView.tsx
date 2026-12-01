@@ -91,7 +91,9 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
   const [drafts, setDrafts] = useState<Record<string, { ekspedisi: string; resi: string }>>({});
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [labelGroup, setLabelGroup] = useState<ShipmentGroup | null>(null);
-  const resiInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const resiInputRefs = useRef<
+    Record<string, { mobile?: HTMLInputElement | null; desktop?: HTMLInputElement | null }>
+  >({});
 
   const toggleExpandGroup = (groupKey: string) => {
     setExpandedGroupKeys((prev) => ({
@@ -481,7 +483,7 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 min-w-0 overflow-x-clip">
       <datalist id="pengiriman-ekspedisi-list">
         {COURIER_PRESETS.map((c) => (
           <option key={c} value={c} />
@@ -653,7 +655,7 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
           </p>
         </div>
       ) : (
-        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+        <div className="rounded-xl border border-slate-200 bg-white overflow-x-clip">
           {/* Expand/Collapse All Bar */}
           {(() => {
             const allVisibleExpanded =
@@ -688,116 +690,682 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
             );
           })()}
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
-                  <th className="pl-3.5 pr-2 py-2.5 whitespace-nowrap">Buyer &amp; Paket</th>
-                  <th className="px-2.5 py-2.5 whitespace-nowrap">Tujuan / COD</th>
-                  <th className="px-2.5 py-2.5 whitespace-nowrap">Ekspedisi &amp; No. Resi</th>
-                  <th className="px-2.5 py-2.5 whitespace-nowrap">Status Kirim</th>
-                  <th className="sticky right-0 z-10 bg-slate-50 border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)]">
-                    Aksi
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {visibleShipments.map((group) => {
-                  const isExpanded = Boolean(expandedGroupKeys[group.groupKey]);
-                  const isEditing =
-                    editingGroupKey === group.groupKey || !group.hasCompleteTracking;
-                  const draft = getDraftForGroup(group);
-                  const buyerName =
-                    group.buyer?.nama_penerima?.trim() || 'Nama penerima belum diisi';
-                  const missingAddress =
-                    !group.buyer?.nama_penerima?.trim() ||
-                    !group.buyer?.no_wa?.trim() ||
-                    !group.buyer?.alamat_lengkap?.trim();
+          {(() => {
+            const openEditorForGroup = (group: ShipmentGroup) => {
+              setExpandedGroupKeys((prev) => ({ ...prev, [group.groupKey]: true }));
+              setEditingGroupKey(group.groupKey);
+              setDrafts((prev) => ({
+                ...prev,
+                [group.groupKey]: {
+                  ekspedisi: group.ekspedisi || (group.isCod ? 'COD' : ''),
+                  resi: group.resi,
+                },
+              }));
+              setTimeout(() => {
+                const pair = resiInputRefs.current[group.groupKey];
+                const el =
+                  pair?.mobile && pair.mobile.offsetParent !== null
+                    ? pair.mobile
+                    : pair?.desktop && pair.desktop.offsetParent !== null
+                    ? pair.desktop
+                    : pair?.mobile || pair?.desktop;
+                el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el?.focus();
+              }, 40);
+            };
 
-                  const openEditorAndFocus = () => {
-                    setExpandedGroupKeys((prev) => ({ ...prev, [group.groupKey]: true }));
-                    setEditingGroupKey(group.groupKey);
-                    setDrafts((prev) => ({
-                      ...prev,
-                      [group.groupKey]: {
-                        ekspedisi: group.ekspedisi || (group.isCod ? 'COD' : ''),
-                        resi: group.resi,
-                      },
-                    }));
-                    setTimeout(() => {
-                      const el = resiInputRefs.current[group.groupKey];
-                      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                      el?.focus();
-                    }, 40);
-                  };
+            const renderRowActionButtons = (
+              group: ShipmentGroup,
+              variant: 'mobile' | 'desktop'
+            ) => {
+              const isMobile = variant === 'mobile';
+              const baseBtn = isMobile
+                ? 'inline-flex flex-1 sm:flex-initial min-w-[110px] items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold transition-colors whitespace-nowrap min-h-[38px]'
+                : 'inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap';
 
-                  return (
-                    <React.Fragment key={group.groupKey}>
-                      <tr
-                        onClick={() => toggleExpandGroup(group.groupKey)}
-                        className={`group cursor-pointer transition-colors ${
-                          isExpanded ? 'bg-blue-50/40' : 'bg-white hover:bg-slate-50'
-                        }`}
+              return (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className={
+                    isMobile
+                      ? 'flex flex-wrap items-center gap-2'
+                      : 'inline-flex flex-wrap justify-end xl:flex-nowrap items-center gap-1.5'
+                  }
+                >
+                  {group.hasCompleteTracking ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void copyTrackingAction(
+                          group,
+                          'chat',
+                          buildChatMessage(group),
+                          `Pesan resi untuk @${group.username_ig} siap ditempel ke chat.`
+                        );
+                      }}
+                      className={`${baseBtn} ${
+                        group.chatCopied
+                          ? 'border border-blue-300 bg-blue-50 text-blue-800 hover:bg-blue-100'
+                          : 'bg-slate-900 text-white hover:bg-slate-800'
+                      }`}
+                    >
+                      {copiedKey === `${group.groupKey}::chat` ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                          <span>Tersalin</span>
+                        </>
+                      ) : (
+                        <>
+                          <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+                          <span>Salin Info Chat Buyer</span>
+                        </>
+                      )}
+                    </button>
+                  ) : (
+                    <>
+                      {group.isCod && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleMarkCodDelivered(group);
+                          }}
+                          className={`${baseBtn} bg-emerald-700 font-bold text-white hover:bg-emerald-800`}
+                        >
+                          <PackageCheck className="h-3.5 w-3.5 shrink-0" />
+                          <span>Tandai Sudah Dikirim</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEditorForGroup(group);
+                        }}
+                        className={`${baseBtn} bg-blue-700 font-bold text-white hover:bg-blue-800`}
                       >
-                        {/* Buyer & Paket */}
-                        <td className="pl-3.5 pr-2 py-2.5 align-middle">
-                          <div className="flex items-center gap-2 min-w-[205px]">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleExpandGroup(group.groupKey);
-                              }}
-                              aria-expanded={isExpanded}
-                              aria-label={
-                                isExpanded
-                                  ? `Tutup detail paket @${group.username_ig}`
-                                  : `Buka detail paket @${group.username_ig}`
-                              }
-                              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
+                        <Truck className="h-3.5 w-3.5 shrink-0" />
+                        <span>Input Resi</span>
+                      </button>
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setLabelGroup(group);
+                    }}
+                    className={`${baseBtn} border border-slate-300 bg-white text-slate-700 hover:bg-slate-100`}
+                  >
+                    <Printer className="h-3.5 w-3.5 shrink-0" />
+                    <span>Label A6</span>
+                  </button>
+
+                  {group.hasCompleteTracking && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openEditorForGroup(group);
+                      }}
+                      className={`${baseBtn} border border-slate-200 bg-white text-slate-700 hover:bg-slate-100`}
+                    >
+                      <Edit3 className="h-3.5 w-3.5 shrink-0" />
+                      <span>Ubah</span>
+                    </button>
+                  )}
+
+                  {onOpenRekapSale &&
+                    (group.shippedScopeId !== 'KIRIM_LANGSUNG' || group.items[0]?.id_sale) && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenRekapSale(
+                            group.shippedScopeId !== 'KIRIM_LANGSUNG'
+                              ? group.shippedScopeId
+                              : group.items[0].id_sale
+                          );
+                        }}
+                        title="Lihat data transaksi buyer ini langsung di Rekap Sale"
+                        className={`${baseBtn} border border-slate-200 bg-white text-slate-700 hover:bg-slate-100`}
+                      >
+                        <span>Buka Rekap Sale</span>
+                        <ArrowRight className="h-3 w-3 shrink-0" />
+                      </button>
+                    )}
+                </div>
+              );
+            };
+
+            const renderExpandedDetail = (
+              group: ShipmentGroup,
+              layoutVariant: 'mobile' | 'desktop'
+            ) => {
+              const isEditing =
+                editingGroupKey === group.groupKey || !group.hasCompleteTracking;
+              const draft = getDraftForGroup(group);
+              const buyerName =
+                group.buyer?.nama_penerima?.trim() || 'Nama penerima belum diisi';
+              const missingAddress =
+                !group.buyer?.nama_penerima?.trim() ||
+                !group.buyer?.no_wa?.trim() ||
+                !group.buyer?.alamat_lengkap?.trim();
+
+              return (
+                <div className="rounded-xl border border-slate-200 bg-white overflow-hidden min-w-0">
+                  {/* Expanded Detail Header (Full Address + Context) */}
+                  <div className="flex flex-col gap-2.5 border-b border-slate-100 bg-slate-50/70 p-3.5 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <span className="font-mono text-sm font-extrabold text-slate-900 break-all sm:break-normal">
+                          @{group.username_ig}
+                        </span>
+                        <span className="text-xs font-semibold text-slate-700 break-words">
+                          · {buyerName}
+                        </span>
+                        <span className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                          {group.scopeLabel}
+                          {group.scopeDate ? ` (${formatTanggal(group.scopeDate)})` : ''}
+                        </span>
+                        {group.isCod && (
+                          <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                            COD · Ketemuan / Ambil Langsung
+                          </span>
+                        )}
+                        {group.mergedParkedCount > 0 && (
+                          <span className="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800">
+                            +{group.mergedParkedCount} item parkir lama ikut dikirim
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 min-w-0">
+                        <span className="inline-flex items-start gap-1 min-w-0">
+                          <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400 mt-0.5" />
+                          <span className="min-w-0 break-words">
+                            {group.buyer?.alamat_lengkap
+                              ? `${group.buyer.alamat_lengkap}${
+                                  group.buyer.kecamatan_kota
+                                    ? `, ${group.buyer.kecamatan_kota}`
+                                    : ''
+                                }${group.buyer.kode_pos ? ` ${group.buyer.kode_pos}` : ''}`
+                              : 'Alamat lengkap belum diisi'}
+                          </span>
+                        </span>
+                        {group.buyer?.no_wa && (
+                          <span className="font-mono text-[11px] text-slate-500">
+                            WA: {group.buyer.no_wa}
+                          </span>
+                        )}
+                      </div>
+
+                      {missingAddress && (
+                        <p className="inline-flex items-start gap-1 text-[11px] font-medium text-amber-700">
+                          <AlertCircle className="h-3 w-3 shrink-0 mt-0.5" />
+                          <span>
+                            Sebagian detail kontak/alamat masih kosong (bisa dilengkapi saat
+                            cetak label A6 atau di menu Parkir &amp; Buyer).
+                          </span>
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {onOpenRekapSale &&
+                        (group.shippedScopeId !== 'KIRIM_LANGSUNG' ||
+                          group.items[0]?.id_sale) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenRekapSale(
+                                group.shippedScopeId !== 'KIRIM_LANGSUNG'
+                                  ? group.shippedScopeId
+                                  : group.items[0].id_sale
+                              )
+                            }
+                            title="Lihat data transaksi buyer ini langsung di Rekap Sale"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                          >
+                            Buka Rekap Sale
+                            <ArrowRight className="h-3 w-3" />
+                          </button>
+                        )}
+
+                      <button
+                        type="button"
+                        onClick={() => setLabelGroup(group)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                      >
+                        <Printer className="h-3.5 w-3.5" />
+                        Label A6
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Packing Checklist & Simultaneous Ekspedisi/Resi Form */}
+                  <div className="grid grid-cols-1 gap-4 p-3.5 lg:grid-cols-12">
+                    {/* Left: Shipped Items Checklist */}
+                    <div className="lg:col-span-6 space-y-2 min-w-0">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-500">
+                        <span>
+                          Rincian Barang Dikirim ({group.items.length} baris · {group.totalQty}{' '}
+                          pcs)
+                        </span>
+                        <span className="font-mono font-bold text-slate-800 tabular-nums">
+                          {formatRupiah(group.totalSubtotal)}
+                        </span>
+                      </div>
+                      <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-slate-50/40">
+                        {group.items.map((item, idx) => {
+                          const isDirectParkir = group.shippedScopeId === 'KIRIM_LANGSUNG';
+                          const isMerged =
+                            !isDirectParkir &&
+                            group.mergedParkedCount > 0 &&
+                            item.id_sale !== group.shippedScopeId;
+                          const originSale =
+                            isDirectParkir || isMerged
+                              ? saleMap.get(item.id_sale)?.nama_sale || item.id_sale
+                              : '';
+                          return (
+                            <li
+                              key={item.id_trx}
+                              className="flex items-start justify-between gap-3 px-3 py-2 text-xs"
                             >
-                              {isExpanded ? (
-                                <ChevronDown className="h-3.5 w-3.5" />
-                              ) : (
-                                <ChevronRight className="h-3.5 w-3.5" />
-                              )}
-                            </button>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-mono text-xs font-extrabold text-slate-900 truncate">
-                                  @{group.username_ig}
-                                </span>
-                                <span className="text-[11px] text-slate-500 truncate max-w-[125px]">
-                                  · {buyerName}
-                                </span>
-                              </div>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                                <span className="font-medium text-slate-600 truncate max-w-[175px]">
-                                  {group.scopeLabel}
-                                </span>
-                                <span>
-                                  · {group.items.length} baris · {group.totalQty} pcs
-                                </span>
-                                {group.mergedParkedCount > 0 && (
-                                  <span className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.2 text-[10px] font-semibold text-blue-800 whitespace-nowrap">
-                                    +{group.mergedParkedCount} item parkir lama ikut dikirim
-                                  </span>
+                              <div className="min-w-0">
+                                <p className="font-medium text-slate-900 break-words">
+                                  {idx + 1}. {item.nama_item}
+                                </p>
+                                {isMerged && (
+                                  <p className="text-[11px] font-medium text-blue-700">
+                                    Barang parkir dari: {originSale}
+                                  </p>
+                                )}
+                                {isDirectParkir && originSale && (
+                                  <p className="text-[11px] text-slate-500">{originSale}</p>
                                 )}
                               </div>
+                              <span className="shrink-0 font-mono text-slate-700 tabular-nums">
+                                {item.qty}x · {formatRupiah(item.subtotal)}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+
+                    {/* Right: Simultaneous Ekspedisi + Resi Panel */}
+                    <div className="lg:col-span-6 min-w-0 flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-3">
+                      {!isEditing ? (
+                        <>
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                Ekspedisi &amp; Nomor Resi
+                              </p>
+                              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                                {group.ekspedisi.trim() && (
+                                  <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">
+                                    {group.ekspedisi}
+                                  </span>
+                                )}
+                                <span className="rounded-md border border-slate-300 bg-white px-3 py-1 font-mono text-xs font-extrabold text-slate-900 break-all">
+                                  {group.resi}
+                                </span>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => openEditorForGroup(group)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                              Ubah
+                            </button>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-3">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void copyTrackingAction(
+                                  group,
+                                  'chat',
+                                  buildChatMessage(group),
+                                  `Pesan resi untuk @${group.username_ig} siap ditempel ke chat.`
+                                )
+                              }
+                              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                                group.chatCopied
+                                  ? 'border border-blue-300 bg-blue-50 text-blue-800 hover:bg-blue-100'
+                                  : 'bg-slate-900 text-white hover:bg-slate-800'
+                              }`}
+                            >
+                              {copiedKey === `${group.groupKey}::chat` ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5 text-emerald-500" />
+                                  Tersalin
+                                </>
+                              ) : (
+                                <>
+                                  <MessageSquare className="h-3.5 w-3.5" />
+                                  Salin Info Chat Buyer
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="space-y-3 min-w-0">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-slate-900">
+                              {group.hasCompleteTracking
+                                ? 'Ubah Ekspedisi & Nomor Resi'
+                                : group.isCod ||
+                                  draft.ekspedisi.trim().toUpperCase() === 'COD'
+                                ? 'Validasi COD & Penyerahan Barang'
+                                : 'Input Ekspedisi & Nomor Resi (Wajib Berbarengan)'}
+                            </p>
+                            {group.hasCompleteTracking && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingGroupKey(null)}
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-800"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                                Batal
+                              </button>
+                            )}
+                          </div>
+
+                          {(group.isCod ||
+                            draft.ekspedisi.trim().toUpperCase() === 'COD') &&
+                            !group.hasCompleteTracking && (
+                              <p className="rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-1.5 text-[11px] font-medium text-emerald-900">
+                                Pesanan <strong>COD</strong> otomatis terisi ekspedisi{' '}
+                                <strong>COD</strong>. Isi kolom resi sebagai validasi serah
+                                terima atau klik <strong>Tandai Sudah Dikirim</strong> setelah
+                                barang diserahkan.
+                              </p>
+                            )}
+
+                          {group.hasPartialTracking && (
+                            <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-900">
+                              Data lama hanya berisi salah satu field. Lengkapi Nama Ekspedisi
+                              dan Nomor Resi secara berbarengan lalu simpan.
+                            </p>
+                          )}
+
+                          {/* Quick courier chips */}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {QUICK_COURIERS.map((courier) => {
+                              const active =
+                                draft.ekspedisi.trim().toLowerCase() === courier.toLowerCase();
+                              return (
+                                <button
+                                  key={courier}
+                                  type="button"
+                                  onClick={() =>
+                                    setDraftForGroup(
+                                      group.groupKey,
+                                      { ekspedisi: group.ekspedisi, resi: group.resi },
+                                      { ekspedisi: courier }
+                                    )
+                                  }
+                                  className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                                    active
+                                      ? 'border-emerald-600 bg-emerald-700 text-white'
+                                      : 'border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:bg-emerald-50'
+                                  }`}
+                                >
+                                  {courier}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                            <div className="min-w-0">
+                              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                Nama Ekspedisi
+                              </label>
+                              <input
+                                type="text"
+                                list="pengiriman-ekspedisi-list"
+                                value={draft.ekspedisi}
+                                onChange={(e) =>
+                                  setDraftForGroup(
+                                    group.groupKey,
+                                    { ekspedisi: group.ekspedisi, resi: group.resi },
+                                    { ekspedisi: e.target.value }
+                                  )
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleSaveGroupTracking(group);
+                                  }
+                                }}
+                                placeholder="Contoh: JNE / J&T Express / COD"
+                                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-blue-600 focus:outline-none"
+                              />
+                            </div>
+
+                            <div className="min-w-0">
+                              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                {group.isCod ||
+                                draft.ekspedisi.trim().toUpperCase() === 'COD'
+                                  ? 'Nomor Resi / Validasi COD'
+                                  : 'Nomor Resi'}
+                              </label>
+                              <input
+                                ref={(el) => {
+                                  const existing = resiInputRefs.current[group.groupKey] || {};
+                                  existing[layoutVariant] = el;
+                                  resiInputRefs.current[group.groupKey] = existing;
+                                }}
+                                type="text"
+                                value={draft.resi}
+                                onChange={(e) =>
+                                  setDraftForGroup(
+                                    group.groupKey,
+                                    { ekspedisi: group.ekspedisi, resi: group.resi },
+                                    { resi: e.target.value.toUpperCase() }
+                                  )
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleSaveGroupTracking(group);
+                                  }
+                                }}
+                                placeholder={
+                                  group.isCod ||
+                                  draft.ekspedisi.trim().toUpperCase() === 'COD'
+                                    ? 'Contoh: COD-SUDAH-DIKIRIM / SERAH-TERIMA'
+                                    : 'Contoh: JNE01850...'
+                                }
+                                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs font-bold text-slate-900 focus:border-blue-600 focus:outline-none"
+                              />
                             </div>
                           </div>
-                        </td>
 
-                        {/* Tujuan / COD */}
-                        <td className="px-2.5 py-2.5 align-middle max-w-[190px]">
-                          <div className="space-y-1">
-                            {group.buyer?.kecamatan_kota ? (
-                              <span
-                                className="inline-flex items-center gap-1 text-xs text-slate-700 truncate max-w-full"
-                                title={group.buyer.kecamatan_kota}
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            {group.hasCompleteTracking || group.hasPartialTracking ? (
+                              <button
+                                type="button"
+                                onClick={() => handleClearGroupTracking(group)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 transition-colors"
                               >
-                                <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                                <span className="truncate">{group.buyer.kecamatan_kota}</span>
+                                <RotateCcw className="h-3 w-3" />
+                                Kosongkan Resi
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-slate-500">
+                                {group.isCod ||
+                                draft.ekspedisi.trim().toUpperCase() === 'COD'
+                                  ? 'Isi validasi atau langsung tandai sudah dikirim.'
+                                  : 'Keduanya wajib diisi bersamaan.'}
+                              </span>
+                            )}
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              {(group.isCod ||
+                                draft.ekspedisi.trim().toUpperCase() === 'COD') && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleMarkCodDelivered(group)}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 transition-colors"
+                                >
+                                  <PackageCheck className="h-3.5 w-3.5" />
+                                  Tandai Sudah Dikirim
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleSaveGroupTracking(group)}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-800 transition-colors"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                                Simpan Ekspedisi &amp; Resi
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            };
+
+            return (
+              <>
+                {/* Mobile Portrait & Landscape Stacked Layout (< lg) */}
+                <div className="lg:hidden divide-y divide-slate-100">
+                  {visibleShipments.map((group) => {
+                    const isExpanded = Boolean(expandedGroupKeys[group.groupKey]);
+                    const buyerName =
+                      group.buyer?.nama_penerima?.trim() || 'Nama penerima belum diisi';
+
+                    return (
+                      <div
+                        key={group.groupKey}
+                        className={`min-w-0 transition-colors ${
+                          isExpanded ? 'bg-blue-50/30' : 'bg-white'
+                        }`}
+                      >
+                        <div
+                          onClick={() => toggleExpandGroup(group.groupKey)}
+                          className="p-3.5 sm:p-4 space-y-3 cursor-pointer"
+                        >
+                          {/* Top: Buyer Identity & Package Totals */}
+                          <div className="flex items-start justify-between gap-2.5 min-w-0">
+                            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleExpandGroup(group.groupKey);
+                                }}
+                                aria-expanded={isExpanded}
+                                aria-label={
+                                  isExpanded
+                                    ? `Tutup detail paket @${group.username_ig}`
+                                    : `Buka detail paket @${group.username_ig}`
+                                }
+                                className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
+                              >
+                                {isExpanded ? (
+                                  <ChevronDown className="h-4 w-4" />
+                                ) : (
+                                  <ChevronRight className="h-4 w-4" />
+                                )}
+                              </button>
+                              <div className="min-w-0 flex-1">
+                                <p className="font-mono text-xs sm:text-sm font-extrabold text-slate-900 break-all sm:break-normal sm:truncate">
+                                  @{group.username_ig}
+                                </p>
+                                <p className="text-[11px] text-slate-500 truncate">{buyerName}</p>
+                                <p className="text-[11px] font-medium text-blue-700 truncate">
+                                  {group.scopeLabel}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="text-right shrink-0">
+                              <p className="font-mono text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
+                                {formatRupiah(group.totalSubtotal)}
+                              </p>
+                              <p className="text-[11px] text-slate-500 tabular-nums">
+                                {group.items.length} baris · {group.totalQty} pcs
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Middle: Destination, Tracking & Status Badges */}
+                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                            {group.hasCompleteTracking ? (
+                              <>
+                                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 whitespace-nowrap">
+                                  <CheckCircle2 className="h-3 w-3 shrink-0" />
+                                  {group.isCod || group.ekspedisi.trim().toUpperCase() === 'COD'
+                                    ? 'Sudah Dikirim (COD)'
+                                    : 'Resi Terisi'}
+                                </span>
+                                {!group.isFullyInformed && (
+                                  <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 whitespace-nowrap">
+                                    <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                    Belum Terinfo Resi
+                                  </span>
+                                )}
+                                {group.chatCopied && (
+                                  <span className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700 whitespace-nowrap">
+                                    <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                    Sudah Salin Info Chat Buyer
+                                  </span>
+                                )}
+                              </>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-900 whitespace-nowrap">
+                                <Truck className="h-3 w-3 shrink-0" />
+                                {group.isCod ? 'COD · Belum Input Resi' : 'Menunggu Input Resi'}
+                              </span>
+                            )}
+
+                            {group.isCod && (
+                              <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 whitespace-nowrap">
+                                COD
+                              </span>
+                            )}
+
+                            {group.mergedParkedCount > 0 && (
+                              <span className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800 whitespace-nowrap">
+                                +{group.mergedParkedCount} parkir ikut dikirim
+                              </span>
+                            )}
+
+                            {group.hasCompleteTracking ? (
+                              <span className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-900 max-w-full break-all">
+                                {group.ekspedisi ? `${group.ekspedisi} · ` : ''}
+                                {group.resi}
+                              </span>
+                            ) : group.hasPartialTracking ? (
+                              <span className="text-[11px] font-medium text-amber-700">
+                                {group.ekspedisi ? `${group.ekspedisi} · ` : ''}
+                                {group.resi || 'Resi belum diisi'}
+                              </span>
+                            ) : null}
+
+                            {group.buyer?.kecamatan_kota ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 min-w-0">
+                                <MapPin className="h-3 w-3 shrink-0 text-slate-400" />
+                                <span className="truncate max-w-[200px]">
+                                  {group.buyer.kecamatan_kota}
+                                </span>
                               </span>
                             ) : (
                               <span className="text-[11px] font-medium text-amber-700 whitespace-nowrap">
@@ -806,604 +1374,228 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                                   : 'Alamat belum lengkap'}
                               </span>
                             )}
-                            {group.isCod && (
-                              <div>
-                                <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 whitespace-nowrap">
-                                  COD
-                                </span>
-                              </div>
-                            )}
                           </div>
-                        </td>
 
-                        {/* Ekspedisi & No. Resi */}
-                        <td className="px-2.5 py-2.5 align-middle whitespace-nowrap">
-                          {group.hasCompleteTracking ? (
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {group.ekspedisi.trim() && (
-                                <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
-                                  {group.ekspedisi}
-                                </span>
-                              )}
-                              <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-900">
-                                {group.resi}
-                              </span>
-                            </div>
-                          ) : group.hasPartialTracking ? (
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {group.ekspedisi && (
-                                <span className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
-                                  {group.ekspedisi}
-                                </span>
-                              )}
-                              <span className="text-[11px] font-medium text-amber-700">
-                                {group.resi || 'Resi belum diisi'}
-                              </span>
-                            </div>
-                          ) : group.isCod ? (
-                            <div className="flex items-center gap-1.5">
-                              <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
-                                COD
-                              </span>
-                              <span className="text-[11px] text-amber-700 font-medium">
-                                Belum serah terima
-                              </span>
-                            </div>
-                          ) : (
-                            <span className="text-[11px] text-slate-400">Belum diisi</span>
-                          )}
-                        </td>
+                          {/* Bottom: Action Buttons */}
+                          <div className="pt-0.5">{renderRowActionButtons(group, 'mobile')}</div>
+                        </div>
 
-                        {/* Status Kirim */}
-                        <td className="px-2.5 py-2.5 align-middle whitespace-nowrap">
-                          <div className="flex flex-col items-start gap-1">
-                            {group.hasCompleteTracking ? (
-                              <>
-                                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
-                                  <CheckCircle2 className="h-3 w-3 shrink-0" />
-                                  {group.isCod || group.ekspedisi.trim().toUpperCase() === 'COD'
-                                    ? 'Sudah Dikirim (COD)'
-                                    : 'Resi Terisi'}
-                                </span>
-                                {!group.isFullyInformed && (
-                                  <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
-                                    <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                    Belum Terinfo Resi
-                                  </span>
-                                )}
-                                {group.chatCopied && (
-                                  <span className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
-                                    <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                    Sudah Salin Info Chat Buyer
-                                  </span>
-                                )}
-                              </>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-900">
-                                <Truck className="h-3 w-3 shrink-0" />
-                                {group.isCod
-                                  ? 'COD · Belum Input Resi'
-                                  : 'Menunggu Input Resi'}
-                              </span>
-                            )}
+                        {isExpanded && (
+                          <div className="border-t border-slate-100 bg-slate-50/80 p-3 sm:p-4">
+                            {renderExpandedDetail(group, 'mobile')}
                           </div>
-                        </td>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
 
-                        {/* Sticky Row Actions */}
-                        <td
-                          onClick={(e) => e.stopPropagation()}
-                          className={`sticky right-0 z-10 border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right align-middle whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)] transition-colors ${
-                            isExpanded ? 'bg-blue-50/40' : 'bg-white group-hover:bg-slate-50'
-                          }`}
-                        >
-                          <div className="inline-flex items-center gap-1.5">
-                            {group.hasCompleteTracking ? (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void copyTrackingAction(
-                                    group,
-                                    'chat',
-                                    buildChatMessage(group),
-                                    `Pesan resi untuk @${group.username_ig} siap ditempel ke chat.`
-                                  );
-                                }}
-                                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                                  group.chatCopied
-                                    ? 'border border-blue-300 bg-blue-50 text-blue-800 hover:bg-blue-100'
-                                    : 'bg-slate-900 text-white hover:bg-slate-800'
-                                }`}
-                              >
-                                {copiedKey === `${group.groupKey}::chat` ? (
-                                  <>
-                                    <Check className="h-3.5 w-3.5 text-emerald-500" />
-                                    Tersalin
-                                  </>
-                                ) : (
-                                  <>
-                                    <MessageSquare className="h-3.5 w-3.5" />
-                                    Salin Info Chat Buyer
-                                  </>
-                                )}
-                              </button>
-                            ) : (
-                              <>
-                                {group.isCod && (
+                {/* Desktop Table Layout (lg and above) */}
+                <div className="hidden lg:block overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                        <th className="pl-3.5 pr-2 py-2.5 whitespace-nowrap">Buyer &amp; Paket</th>
+                        <th className="px-2.5 py-2.5 whitespace-nowrap">Tujuan / COD</th>
+                        <th className="px-2.5 py-2.5 whitespace-nowrap">Ekspedisi &amp; No. Resi</th>
+                        <th className="px-2.5 py-2.5 whitespace-nowrap">Status Kirim</th>
+                        <th className="border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right whitespace-nowrap">
+                          Aksi
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {visibleShipments.map((group) => {
+                        const isExpanded = Boolean(expandedGroupKeys[group.groupKey]);
+                        const buyerName =
+                          group.buyer?.nama_penerima?.trim() || 'Nama penerima belum diisi';
+
+                        return (
+                          <React.Fragment key={group.groupKey}>
+                            <tr
+                              onClick={() => toggleExpandGroup(group.groupKey)}
+                              className={`group cursor-pointer transition-colors ${
+                                isExpanded ? 'bg-blue-50/40' : 'bg-white hover:bg-slate-50'
+                              }`}
+                            >
+                              {/* Buyer & Paket */}
+                              <td className="pl-3.5 pr-2 py-2.5 align-middle">
+                                <div className="flex items-center gap-2 min-w-[195px]">
                                   <button
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      handleMarkCodDelivered(group);
+                                      toggleExpandGroup(group.groupKey);
                                     }}
-                                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-800 transition-colors whitespace-nowrap"
+                                    aria-expanded={isExpanded}
+                                    aria-label={
+                                      isExpanded
+                                        ? `Tutup detail paket @${group.username_ig}`
+                                        : `Buka detail paket @${group.username_ig}`
+                                    }
+                                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
                                   >
-                                    <PackageCheck className="h-3.5 w-3.5" />
-                                    Tandai Sudah Dikirim
+                                    {isExpanded ? (
+                                      <ChevronDown className="h-3.5 w-3.5" />
+                                    ) : (
+                                      <ChevronRight className="h-3.5 w-3.5" />
+                                    )}
                                   </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    openEditorAndFocus();
-                                  }}
-                                  className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-blue-800 transition-colors whitespace-nowrap"
-                                >
-                                  <Truck className="h-3.5 w-3.5" />
-                                  Input Resi
-                                </button>
-                              </>
-                            )}
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setLabelGroup(group);
-                              }}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap"
-                            >
-                              <Printer className="h-3.5 w-3.5" />
-                              Label A6
-                            </button>
-
-                            {group.hasCompleteTracking && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openEditorAndFocus();
-                                }}
-                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap"
-                              >
-                                <Edit3 className="h-3.5 w-3.5" />
-                                Ubah
-                              </button>
-                            )}
-
-                            {onOpenRekapSale &&
-                              (group.shippedScopeId !== 'KIRIM_LANGSUNG' ||
-                                group.items[0]?.id_sale) && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onOpenRekapSale(
-                                      group.shippedScopeId !== 'KIRIM_LANGSUNG'
-                                        ? group.shippedScopeId
-                                        : group.items[0].id_sale
-                                    );
-                                  }}
-                                  title="Lihat data transaksi buyer ini langsung di Rekap Sale"
-                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap"
-                                >
-                                  Buka Rekap Sale
-                                  <ArrowRight className="h-3 w-3" />
-                                </button>
-                              )}
-                          </div>
-                        </td>
-                      </tr>
-
-                      {/* Expanded Packing & Resi Detail */}
-                      {isExpanded && (
-                        <tr className="bg-slate-50/80">
-                          <td colSpan={5} className="p-3 sm:p-4 border-t border-slate-100">
-                            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-                              {/* Expanded Detail Header (Full Address + Context) */}
-                              <div className="flex flex-col gap-2.5 border-b border-slate-100 bg-slate-50/70 p-3.5 sm:flex-row sm:items-start sm:justify-between">
-                                <div className="space-y-1 min-w-0">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <span className="font-mono text-sm font-extrabold text-slate-900">
-                                      @{group.username_ig}
-                                    </span>
-                                    <span className="text-xs font-semibold text-slate-700">
-                                      · {buyerName}
-                                    </span>
-                                    <span className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                                      {group.scopeLabel}
-                                      {group.scopeDate ? ` (${formatTanggal(group.scopeDate)})` : ''}
-                                    </span>
-                                    {group.isCod && (
-                                      <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
-                                        COD · Ketemuan / Ambil Langsung
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="font-mono text-xs font-extrabold text-slate-900 truncate">
+                                        @{group.username_ig}
                                       </span>
-                                    )}
-                                    {group.mergedParkedCount > 0 && (
-                                      <span className="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800">
-                                        +{group.mergedParkedCount} item parkir lama ikut dikirim
+                                      <span className="text-[11px] text-slate-500 truncate max-w-[125px]">
+                                        · {buyerName}
                                       </span>
-                                    )}
-                                  </div>
-
-                                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
-                                    <span className="inline-flex items-start gap-1">
-                                      <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400 mt-0.5" />
+                                    </div>
+                                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                                      <span className="font-medium text-slate-600 truncate max-w-[175px]">
+                                        {group.scopeLabel}
+                                      </span>
                                       <span>
-                                        {group.buyer?.alamat_lengkap
-                                          ? `${group.buyer.alamat_lengkap}${
-                                              group.buyer.kecamatan_kota
-                                                ? `, ${group.buyer.kecamatan_kota}`
-                                                : ''
-                                            }${group.buyer.kode_pos ? ` ${group.buyer.kode_pos}` : ''}`
-                                          : 'Alamat lengkap belum diisi'}
+                                        · {group.items.length} baris · {group.totalQty} pcs
                                       </span>
-                                    </span>
-                                    {group.buyer?.no_wa && (
-                                      <span className="font-mono text-[11px] text-slate-500">
-                                        WA: {group.buyer.no_wa}
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  {missingAddress && (
-                                    <p className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700">
-                                      <AlertCircle className="h-3 w-3 shrink-0" />
-                                      Sebagian detail kontak/alamat masih kosong (bisa dilengkapi saat
-                                      cetak label A6 atau di menu Parkir &amp; Buyer).
-                                    </p>
-                                  )}
-                                </div>
-
-                                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                                  {onOpenRekapSale &&
-                                    (group.shippedScopeId !== 'KIRIM_LANGSUNG' ||
-                                      group.items[0]?.id_sale) && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          onOpenRekapSale(
-                                            group.shippedScopeId !== 'KIRIM_LANGSUNG'
-                                              ? group.shippedScopeId
-                                              : group.items[0].id_sale
-                                          )
-                                        }
-                                        title="Lihat data transaksi buyer ini langsung di Rekap Sale"
-                                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
-                                      >
-                                        Buka Rekap Sale
-                                        <ArrowRight className="h-3 w-3" />
-                                      </button>
-                                    )}
-
-                                  <button
-                                    type="button"
-                                    onClick={() => setLabelGroup(group)}
-                                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
-                                  >
-                                    <Printer className="h-3.5 w-3.5" />
-                                    Label A6
-                                  </button>
-                                </div>
-                              </div>
-
-                              {/* Packing Checklist & Simultaneous Ekspedisi/Resi Form */}
-                              <div className="grid grid-cols-1 gap-4 p-3.5 lg:grid-cols-12">
-                                {/* Left: Shipped Items Checklist */}
-                                <div className="lg:col-span-6 space-y-2 min-w-0">
-                                  <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                                    <span>
-                                      Rincian Barang Dikirim ({group.items.length} baris ·{' '}
-                                      {group.totalQty} pcs)
-                                    </span>
-                                    <span className="font-mono font-bold text-slate-800">
-                                      {formatRupiah(group.totalSubtotal)}
-                                    </span>
-                                  </div>
-                                  <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-slate-50/40">
-                                    {group.items.map((item, idx) => {
-                                      const isDirectParkir =
-                                        group.shippedScopeId === 'KIRIM_LANGSUNG';
-                                      const isMerged =
-                                        !isDirectParkir &&
-                                        group.mergedParkedCount > 0 &&
-                                        item.id_sale !== group.shippedScopeId;
-                                      const originSale =
-                                        isDirectParkir || isMerged
-                                          ? saleMap.get(item.id_sale)?.nama_sale || item.id_sale
-                                          : '';
-                                      return (
-                                        <li
-                                          key={item.id_trx}
-                                          className="flex items-start justify-between gap-3 px-3 py-2 text-xs"
-                                        >
-                                          <div className="min-w-0">
-                                            <p className="font-medium text-slate-900">
-                                              {idx + 1}. {item.nama_item}
-                                            </p>
-                                            {isMerged && (
-                                              <p className="text-[11px] font-medium text-blue-700">
-                                                Barang parkir dari: {originSale}
-                                              </p>
-                                            )}
-                                            {isDirectParkir && originSale && (
-                                              <p className="text-[11px] text-slate-500">
-                                                {originSale}
-                                              </p>
-                                            )}
-                                          </div>
-                                          <span className="shrink-0 font-mono text-slate-700 tabular-nums">
-                                            {item.qty}x · {formatRupiah(item.subtotal)}
-                                          </span>
-                                        </li>
-                                      );
-                                    })}
-                                  </ul>
-                                </div>
-
-                                {/* Right: Simultaneous Ekspedisi + Resi Panel */}
-                                <div className="lg:col-span-6 min-w-0 flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-3">
-                                  {!isEditing ? (
-                                    <>
-                                      <div className="flex flex-wrap items-start justify-between gap-2">
-                                        <div>
-                                          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                                            Ekspedisi &amp; Nomor Resi
-                                          </p>
-                                          <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                                            {group.ekspedisi.trim() && (
-                                              <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">
-                                                {group.ekspedisi}
-                                              </span>
-                                            )}
-                                            <span className="rounded-md border border-slate-300 bg-white px-3 py-1 font-mono text-xs font-extrabold text-slate-900">
-                                              {group.resi}
-                                            </span>
-                                          </div>
-                                        </div>
-
-                                        <button
-                                          type="button"
-                                          onClick={() => openEditorAndFocus()}
-                                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
-                                        >
-                                          <Edit3 className="h-3.5 w-3.5" />
-                                          Ubah
-                                        </button>
-                                      </div>
-
-                                      <div className="flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-3">
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            void copyTrackingAction(
-                                              group,
-                                              'chat',
-                                              buildChatMessage(group),
-                                              `Pesan resi untuk @${group.username_ig} siap ditempel ke chat.`
-                                            )
-                                          }
-                                          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                                            group.chatCopied
-                                              ? 'border border-blue-300 bg-blue-50 text-blue-800 hover:bg-blue-100'
-                                              : 'bg-slate-900 text-white hover:bg-slate-800'
-                                          }`}
-                                        >
-                                          {copiedKey === `${group.groupKey}::chat` ? (
-                                            <>
-                                              <Check className="h-3.5 w-3.5 text-emerald-500" />
-                                              Tersalin
-                                            </>
-                                          ) : (
-                                            <>
-                                              <MessageSquare className="h-3.5 w-3.5" />
-                                              Salin Info Chat Buyer
-                                            </>
-                                          )}
-                                        </button>
-                                      </div>
-                                    </>
-                                  ) : (
-                                    <div className="space-y-3">
-                                      <div className="flex items-center justify-between gap-2">
-                                        <p className="text-xs font-bold text-slate-900">
-                                          {group.hasCompleteTracking
-                                            ? 'Ubah Ekspedisi & Nomor Resi'
-                                            : group.isCod ||
-                                              draft.ekspedisi.trim().toUpperCase() === 'COD'
-                                            ? 'Validasi COD & Penyerahan Barang'
-                                            : 'Input Ekspedisi & Nomor Resi (Wajib Berbarengan)'}
-                                        </p>
-                                        {group.hasCompleteTracking && (
-                                          <button
-                                            type="button"
-                                            onClick={() => setEditingGroupKey(null)}
-                                            className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-800"
-                                          >
-                                            <X className="h-3.5 w-3.5" />
-                                            Batal
-                                          </button>
-                                        )}
-                                      </div>
-
-                                      {(group.isCod ||
-                                        draft.ekspedisi.trim().toUpperCase() === 'COD') &&
-                                        !group.hasCompleteTracking && (
-                                          <p className="rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-1.5 text-[11px] font-medium text-emerald-900">
-                                            Pesanan <strong>COD</strong> otomatis terisi ekspedisi{' '}
-                                            <strong>COD</strong>. Isi kolom resi sebagai validasi
-                                            serah terima atau klik{' '}
-                                            <strong>Tandai Sudah Dikirim</strong> setelah barang
-                                            diserahkan.
-                                          </p>
-                                        )}
-
-                                      {group.hasPartialTracking && (
-                                        <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-900">
-                                          Data lama hanya berisi salah satu field. Lengkapi Nama
-                                          Ekspedisi dan Nomor Resi secara berbarengan lalu simpan.
-                                        </p>
+                                      {group.mergedParkedCount > 0 && (
+                                        <span className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.2 text-[10px] font-semibold text-blue-800 whitespace-nowrap">
+                                          +{group.mergedParkedCount} item parkir lama ikut dikirim
+                                        </span>
                                       )}
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
 
-                                      {/* Quick courier chips */}
-                                      <div className="flex flex-wrap items-center gap-1.5">
-                                        {QUICK_COURIERS.map((courier) => {
-                                          const active =
-                                            draft.ekspedisi.trim().toLowerCase() ===
-                                            courier.toLowerCase();
-                                          return (
-                                            <button
-                                              key={courier}
-                                              type="button"
-                                              onClick={() =>
-                                                setDraftForGroup(
-                                                  group.groupKey,
-                                                  { ekspedisi: group.ekspedisi, resi: group.resi },
-                                                  { ekspedisi: courier }
-                                                )
-                                              }
-                                              className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
-                                                active
-                                                  ? 'border-emerald-600 bg-emerald-700 text-white'
-                                                  : 'border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:bg-emerald-50'
-                                              }`}
-                                            >
-                                              {courier}
-                                            </button>
-                                          );
-                                        })}
-                                      </div>
-
-                                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                                        <div>
-                                          <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                                            Nama Ekspedisi
-                                          </label>
-                                          <input
-                                            type="text"
-                                            list="pengiriman-ekspedisi-list"
-                                            value={draft.ekspedisi}
-                                            onChange={(e) =>
-                                              setDraftForGroup(
-                                                group.groupKey,
-                                                { ekspedisi: group.ekspedisi, resi: group.resi },
-                                                { ekspedisi: e.target.value }
-                                              )
-                                            }
-                                            onKeyDown={(e) => {
-                                              if (e.key === 'Enter') {
-                                                e.preventDefault();
-                                                handleSaveGroupTracking(group);
-                                              }
-                                            }}
-                                            placeholder="Contoh: JNE / J&T Express / COD"
-                                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-blue-600 focus:outline-none"
-                                          />
-                                        </div>
-
-                                        <div>
-                                          <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                                            {group.isCod ||
-                                            draft.ekspedisi.trim().toUpperCase() === 'COD'
-                                              ? 'Nomor Resi / Validasi COD'
-                                              : 'Nomor Resi'}
-                                          </label>
-                                          <input
-                                            ref={(el) => {
-                                              resiInputRefs.current[group.groupKey] = el;
-                                            }}
-                                            type="text"
-                                            value={draft.resi}
-                                            onChange={(e) =>
-                                              setDraftForGroup(
-                                                group.groupKey,
-                                                { ekspedisi: group.ekspedisi, resi: group.resi },
-                                                { resi: e.target.value.toUpperCase() }
-                                              )
-                                            }
-                                            onKeyDown={(e) => {
-                                              if (e.key === 'Enter') {
-                                                e.preventDefault();
-                                                handleSaveGroupTracking(group);
-                                              }
-                                            }}
-                                            placeholder={
-                                              group.isCod ||
-                                              draft.ekspedisi.trim().toUpperCase() === 'COD'
-                                                ? 'Contoh: COD-SUDAH-DIKIRIM / SERAH-TERIMA'
-                                                : 'Contoh: JNE01850...'
-                                            }
-                                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs font-bold text-slate-900 focus:border-blue-600 focus:outline-none"
-                                          />
-                                        </div>
-                                      </div>
-
-                                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                        {group.hasCompleteTracking || group.hasPartialTracking ? (
-                                          <button
-                                            type="button"
-                                            onClick={() => handleClearGroupTracking(group)}
-                                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 transition-colors"
-                                          >
-                                            <RotateCcw className="h-3 w-3" />
-                                            Kosongkan Resi
-                                          </button>
-                                        ) : (
-                                          <span className="text-[11px] text-slate-500">
-                                            {group.isCod ||
-                                            draft.ekspedisi.trim().toUpperCase() === 'COD'
-                                              ? 'Isi validasi atau langsung tandai sudah dikirim.'
-                                              : 'Keduanya wajib diisi bersamaan.'}
-                                          </span>
-                                        )}
-
-                                        <div className="flex flex-wrap items-center gap-2">
-                                          {(group.isCod ||
-                                            draft.ekspedisi.trim().toUpperCase() === 'COD') && (
-                                            <button
-                                              type="button"
-                                              onClick={() => handleMarkCodDelivered(group)}
-                                              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 transition-colors"
-                                            >
-                                              <PackageCheck className="h-3.5 w-3.5" />
-                                              Tandai Sudah Dikirim
-                                            </button>
-                                          )}
-                                          <button
-                                            type="button"
-                                            onClick={() => handleSaveGroupTracking(group)}
-                                            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-800 transition-colors"
-                                          >
-                                            <Check className="h-3.5 w-3.5" />
-                                            Simpan Ekspedisi &amp; Resi
-                                          </button>
-                                        </div>
-                                      </div>
+                              {/* Tujuan / COD */}
+                              <td className="px-2.5 py-2.5 align-middle max-w-[180px]">
+                                <div className="space-y-1">
+                                  {group.buyer?.kecamatan_kota ? (
+                                    <span
+                                      className="inline-flex items-center gap-1 text-xs text-slate-700 truncate max-w-full"
+                                      title={group.buyer.kecamatan_kota}
+                                    >
+                                      <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                                      <span className="truncate">{group.buyer.kecamatan_kota}</span>
+                                    </span>
+                                  ) : (
+                                    <span className="text-[11px] font-medium text-amber-700 whitespace-nowrap">
+                                      {group.buyer?.alamat_lengkap
+                                        ? 'Kota belum diisi'
+                                        : 'Alamat belum lengkap'}
+                                    </span>
+                                  )}
+                                  {group.isCod && (
+                                    <div>
+                                      <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 whitespace-nowrap">
+                                        COD
+                                      </span>
                                     </div>
                                   )}
                                 </div>
-                              </div>
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </React.Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                              </td>
+
+                              {/* Ekspedisi & No. Resi */}
+                              <td className="px-2.5 py-2.5 align-middle whitespace-nowrap">
+                                {group.hasCompleteTracking ? (
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {group.ekspedisi.trim() && (
+                                      <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                                        {group.ekspedisi}
+                                      </span>
+                                    )}
+                                    <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-900">
+                                      {group.resi}
+                                    </span>
+                                  </div>
+                                ) : group.hasPartialTracking ? (
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {group.ekspedisi && (
+                                      <span className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                                        {group.ekspedisi}
+                                      </span>
+                                    )}
+                                    <span className="text-[11px] font-medium text-amber-700">
+                                      {group.resi || 'Resi belum diisi'}
+                                    </span>
+                                  </div>
+                                ) : group.isCod ? (
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                                      COD
+                                    </span>
+                                    <span className="text-[11px] text-amber-700 font-medium">
+                                      Belum serah terima
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <span className="text-[11px] text-slate-400">Belum diisi</span>
+                                )}
+                              </td>
+
+                              {/* Status Kirim */}
+                              <td className="px-2.5 py-2.5 align-middle whitespace-nowrap">
+                                <div className="flex flex-col items-start gap-1">
+                                  {group.hasCompleteTracking ? (
+                                    <>
+                                      <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                                        <CheckCircle2 className="h-3 w-3 shrink-0" />
+                                        {group.isCod || group.ekspedisi.trim().toUpperCase() === 'COD'
+                                          ? 'Sudah Dikirim (COD)'
+                                          : 'Resi Terisi'}
+                                      </span>
+                                      {!group.isFullyInformed && (
+                                        <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
+                                          <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                          Belum Terinfo Resi
+                                        </span>
+                                      )}
+                                      {group.chatCopied && (
+                                        <span className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                                          <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                          Sudah Salin Info Chat Buyer
+                                        </span>
+                                      )}
+                                    </>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                                      <Truck className="h-3 w-3 shrink-0" />
+                                      {group.isCod
+                                        ? 'COD · Belum Input Resi'
+                                        : 'Menunggu Input Resi'}
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+
+                              {/* Row Actions */}
+                              <td
+                                onClick={(e) => e.stopPropagation()}
+                                className={`border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right align-middle transition-colors ${
+                                  isExpanded ? 'bg-blue-50/40' : 'bg-white group-hover:bg-slate-50'
+                                }`}
+                              >
+                                {renderRowActionButtons(group, 'desktop')}
+                              </td>
+                            </tr>
+
+                            {/* Expanded Packing & Resi Detail */}
+                            {isExpanded && (
+                              <tr className="bg-slate-50/80">
+                                <td colSpan={5} className="p-3 sm:p-4 border-t border-slate-100">
+                                  {renderExpandedDetail(group, 'desktop')}
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            );
+          })()}
         </div>
       )}
 

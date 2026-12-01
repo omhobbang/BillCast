@@ -62,6 +62,12 @@ export const CURRENT_WHATS_NEW: Omit<WhatsNewSnapshot, 'last_seen_version'> = {
       ringkasan:
         'Susunan daftar buyer pada menu Auto-Invoice kini ditata ulang untuk layar HP mode portrait maupun landscape: detail buyer tampil di atas dan tombol aksi (Salin Teks, Salin Gambar, Download JPG, Download PNG) tersusun rapi di bawahnya tanpa menutupi data buyer maupun terpotong di tepi layar.',
     },
+    {
+      kategori: 'Peningkatan',
+      judul: 'Penyeragaman List Responsif Mobile di Rekap Sale, Verifikasi Bayar & Pengiriman Resi',
+      ringkasan:
+        'Menu Rekap Sale, Antrean Verifikasi Bayar, dan Pengiriman & Resi kini memakai pola list kartu bertumpuk yang konsisten dengan Auto-Invoice pada layar HP portrait maupun landscape: detail buyer & status tampil utuh di bagian atas, rincian item dapat dibuka-tutup, dan tombol aksi tersusun rapi di bawah tanpa tumpang tindih atau terpotong.',
+    },
   ],
 };
 

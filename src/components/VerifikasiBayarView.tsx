@@ -265,7 +265,7 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
     saleFilter !== 'all' ? saleNameMap.get(saleFilter) || selectedSaleId : '';
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 min-w-0 overflow-x-clip">
       {/* Header & Search */}
       <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
@@ -379,88 +379,367 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
           )}
         </div>
       ) : (
-        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-          <div className="flex items-center justify-between border-b border-slate-100 px-3.5 py-2.5">
+        <div className="rounded-xl border border-slate-200 bg-white overflow-x-clip">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3.5 py-2.5">
             <h2 className="text-xs font-bold text-slate-500">
               ANTREAN VERIFIKASI ({unpaidBuyers.length} SESI BUYER)
             </h2>
-            <span className="text-[11px] text-slate-400 hidden sm:inline">
+            <span className="text-[11px] text-slate-400">
               Klik baris untuk lihat rincian item &amp; ubah ongkir
             </span>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
-                  <th className="pl-3.5 pr-2 py-2.5 whitespace-nowrap">Buyer &amp; Agenda</th>
-                  <th className="px-2.5 py-2.5 whitespace-nowrap">Ringkasan &amp; Status</th>
-                  <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Total Tagihan</th>
-                  <th className="sticky right-0 z-10 bg-slate-50 border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)]">
-                    Aksi
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {unpaidBuyers.map((b) => {
-                  const isExpanded = Boolean(expandedKeys[b.key]);
-                  const ongkirInputVal = getOngkirStringForBuyer(b);
-                  const numericOngkir = getNumericOngkirForBuyer(b);
-                  const saldoOngkirParkir = b.buyer?.saldo_ongkir_parkir ?? 0;
-                  const totalTagihan = b.subtotal + numericOngkir;
+          {(() => {
+            const renderActionButtons = (b: UnpaidBuyerRow, variant: 'mobile' | 'desktop') => {
+              const isMobile = variant === 'mobile';
+              const baseBtn = isMobile
+                ? 'inline-flex flex-1 sm:flex-initial min-w-[92px] items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[11px] font-bold transition-colors whitespace-nowrap min-h-[38px]'
+                : 'inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap';
 
-                  return (
-                    <React.Fragment key={b.key}>
-                      <tr
-                        onClick={() => toggleExpand(b.key)}
-                        className={`group cursor-pointer transition-colors ${
-                          isExpanded ? 'bg-blue-50/40' : 'bg-white hover:bg-slate-50'
+              return (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className={
+                    isMobile
+                      ? 'flex flex-wrap items-center gap-2'
+                      : 'inline-flex flex-wrap justify-end xl:flex-nowrap items-center gap-1.5'
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleConfirmParkir(b);
+                    }}
+                    title="Opsi 1: Lunas & Parkir (Keep Barang)"
+                    className={`${baseBtn} border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100`}
+                  >
+                    <Package className="h-3.5 w-3.5 shrink-0" />
+                    <span>Parkir</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setLabelTargetKey(b.key);
+                    }}
+                    title="Opsi 2: Lunas & Kirim Sekarang"
+                    className={`${baseBtn} bg-blue-700 text-white hover:bg-blue-800`}
+                  >
+                    <Truck className="h-3.5 w-3.5 shrink-0" />
+                    <span>Kirim</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openBatalModal(b);
+                    }}
+                    title="Opsi 3: Tandai Batal (Tidak Bayar & Blokir Buyer)"
+                    className={`${baseBtn} border border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100`}
+                  >
+                    <Ban className="h-3.5 w-3.5 shrink-0" />
+                    <span>Batal</span>
+                  </button>
+                </div>
+              );
+            };
+
+            const renderExpandedVerification = (b: UnpaidBuyerRow) => {
+              const ongkirInputVal = getOngkirStringForBuyer(b);
+              const numericOngkir = getNumericOngkirForBuyer(b);
+              const saldoOngkirParkir = b.buyer?.saldo_ongkir_parkir ?? 0;
+              const totalTagihan = b.subtotal + numericOngkir;
+
+              return (
+                <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-5 space-y-4 min-w-0">
+                  <div className="flex flex-col gap-2 border-b border-slate-100 pb-3.5 sm:flex-row sm:items-center sm:justify-between min-w-0">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-slate-500 break-words">
+                        VERIFIKASI PEMBAYARAN ·{' '}
+                        <span className="text-blue-700">{b.saleName}</span>
+                      </p>
+                      <h3 className="mt-0.5 font-mono text-base sm:text-lg font-bold text-slate-900 break-all sm:break-normal">
+                        @{b.username_ig}
+                        {b.buyer?.nama_penerima && (
+                          <span className="ml-2 font-sans text-sm font-medium text-slate-600 break-words">
+                            ({b.buyer.nama_penerima})
+                          </span>
+                        )}
+                      </h3>
+                    </div>
+                    <div className="text-left sm:text-right shrink-0">
+                      <p className="text-xs text-slate-500">Total Transfer Diharapkan</p>
+                      <p className="font-mono text-lg sm:text-xl font-bold text-blue-700 tabular-nums">
+                        {formatRupiah(totalTagihan)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Current Session Items */}
+                  <div className="min-w-0">
+                    <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wide mb-2">
+                      Ringkasan Item Sesi Ini ({b.items.length} item)
+                    </h4>
+
+                    {/* Mobile Item List */}
+                    <ul className="sm:hidden divide-y divide-slate-100 rounded-lg border border-slate-200 bg-slate-50/40">
+                      {b.items.map((item) => (
+                        <li key={item.id_trx} className="p-2.5 space-y-1 min-w-0">
+                          <p className="text-xs font-semibold text-slate-900 break-words">
+                            {item.nama_item}
+                          </p>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
+                            <span className="text-slate-600">
+                              {item.qty}x · {formatRupiah(item.harga_satuan)}
+                            </span>
+                            <span className="font-bold text-slate-900">
+                              {formatRupiah(item.subtotal)}
+                            </span>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+
+                    {/* Desktop/Tablet Item Table */}
+                    <div className="hidden sm:block overflow-x-auto rounded-lg border border-slate-200">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                            <th className="px-3 py-2">Item</th>
+                            <th className="px-2.5 py-2 text-right">Qty</th>
+                            <th className="px-3 py-2 text-right">Harga</th>
+                            <th className="px-3 py-2 text-right">Subtotal</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {b.items.map((item) => (
+                            <tr key={item.id_trx}>
+                              <td className="px-3 py-2 font-medium text-slate-800">
+                                {item.nama_item}
+                              </td>
+                              <td className="px-2.5 py-2 text-right font-mono text-xs tabular-nums">
+                                {item.qty}
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                                {formatRupiah(item.harga_satuan)}
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono text-xs font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                                {formatRupiah(item.subtotal)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Ongkir Confirmation */}
+                  <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3.5 sm:grid-cols-2 sm:items-center">
+                    <div className="min-w-0">
+                      <label
+                        htmlFor={`verif-ongkir-${b.key}`}
+                        className="block text-xs font-bold text-slate-700 mb-1"
+                      >
+                        Nominal Ongkir yang Dibayar Sesi Ini
+                      </label>
+                      <input
+                        id={`verif-ongkir-${b.key}`}
+                        type="text"
+                        inputMode="numeric"
+                        value={ongkirInputVal}
+                        onChange={(e) =>
+                          setOngkirByKey((prev) => ({
+                            ...prev,
+                            [b.key]: e.target.value.replace(/[^\d]/g, ''),
+                          }))
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-sm font-bold text-slate-900 tabular-nums focus:border-blue-600 focus:outline-none"
+                      />
+                    </div>
+                    <div className="text-xs text-slate-600 space-y-1 min-w-0">
+                      <p>
+                        Subtotal barang sesi ini:{' '}
+                        <span className="font-mono font-bold text-slate-900">
+                          {formatRupiah(b.subtotal)}
+                        </span>
+                      </p>
+                      <p>
+                        Saldo ongkir parkir tersimpan saat ini:{' '}
+                        <span className="font-mono font-bold text-emerald-700">
+                          {formatRupiah(saldoOngkirParkir)}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Existing Parked Items */}
+                  {b.oldParked.length > 0 && (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-3.5 space-y-2.5 min-w-0">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-amber-900">
+                          Barang Parkir Lama Milik @{b.username_ig} ({b.oldParked.length} item)
+                        </span>
+                        <span className="font-mono text-xs font-semibold text-amber-800">
+                          Saldo Ongkir: {formatRupiah(saldoOngkirParkir)}
+                        </span>
+                      </div>
+                      <ul className="space-y-1 text-xs text-amber-950">
+                        {b.oldParked.map((p) => {
+                          const originName =
+                            db.agenda_sale.find((s) => s.id_sale === p.id_sale)?.nama_sale ||
+                            p.id_sale;
+                          return (
+                            <li
+                              key={p.id_trx}
+                              className="flex flex-wrap items-center justify-between gap-2"
+                            >
+                              <span className="min-w-0 break-words">
+                                • {p.nama_item} ({p.qty}x)
+                              </span>
+                              <span className="text-amber-700 shrink-0">{originName}</span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      <p className="pt-1 text-[11px] font-medium text-amber-800">
+                        Semua barang parkir di atas otomatis ikut dikirim bersama sesi ini
+                        saat memilih{' '}
+                        <span className="font-bold">Opsi 2: Lunas &amp; Kirim Sekarang</span>.
+                      </p>
+                    </div>
+                  )}
+
+                  {/* 3 Main Decision Buttons */}
+                  <div className="space-y-2.5 pt-1">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <button
+                        type="button"
+                        onClick={() => handleConfirmParkir(b)}
+                        className="flex flex-col items-start gap-1 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-left hover:bg-amber-100 transition-colors min-w-0"
+                      >
+                        <div className="flex items-center gap-2 text-amber-900 font-bold text-sm">
+                          <Package className="h-4 w-4 shrink-0" />
+                          <span>Opsi 1: Lunas &amp; Parkir (Keep Barang)</span>
+                        </div>
+                        <p className="text-xs text-amber-800">
+                          Item sesi ini jadi Lunas &amp; Parkir. Ongkir sesi (
+                          {formatRupiah(numericOngkir)}) diakumulasi ke saldo ongkir parkir
+                          buyer.
+                        </p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setLabelTargetKey(b.key)}
+                        className="flex flex-col items-start gap-1 rounded-xl bg-blue-700 p-3.5 text-left text-white hover:bg-blue-800 transition-colors min-w-0"
+                      >
+                        <div className="flex items-center gap-2 font-bold text-sm">
+                          <Truck className="h-4 w-4 shrink-0" />
+                          <span>Opsi 2: Lunas &amp; Kirim Sekarang</span>
+                        </div>
+                        <p className="text-xs text-blue-100">
+                          {b.oldParked.length > 0
+                            ? `Kirim item sesi ini + ${b.oldParked.length} barang parkir lama, lalu reset saldo ongkir ke Rp 0.`
+                            : 'Tandai seluruh item sesi ini Lunas & Kirim pada agenda sale ini.'}
+                        </p>
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => openBatalModal(b)}
+                      className="flex w-full items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50/70 px-4 py-3 text-left hover:bg-rose-100/80 transition-colors min-w-0"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 text-rose-800 font-bold text-sm">
+                          <Ban className="h-4 w-4 shrink-0" />
+                          <span>Opsi 3: Tandai Batal (Tidak Bayar &amp; Blokir Buyer)</span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-rose-700 break-words">
+                          Batalkan semua tagihan sesi ini karena buyer tidak bayar dan masukkan @
+                          {b.username_ig} ke daftar blokir beserta catatan alasannya.
+                        </p>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              );
+            };
+
+            return (
+              <>
+                {/* Mobile Portrait & Landscape Stacked Layout (< lg) */}
+                <div className="lg:hidden divide-y divide-slate-100">
+                  {unpaidBuyers.map((b) => {
+                    const isExpanded = Boolean(expandedKeys[b.key]);
+                    const numericOngkir = getNumericOngkirForBuyer(b);
+                    const saldoOngkirParkir = b.buyer?.saldo_ongkir_parkir ?? 0;
+                    const totalTagihan = b.subtotal + numericOngkir;
+
+                    return (
+                      <div
+                        key={b.key}
+                        className={`min-w-0 transition-colors ${
+                          isExpanded ? 'bg-blue-50/30' : 'bg-white'
                         }`}
                       >
-                        {/* Buyer & Agenda */}
-                        <td className="pl-3.5 pr-2 py-2.5 align-middle">
-                          <div className="flex items-center gap-2 min-w-[180px]">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleExpand(b.key);
-                              }}
-                              aria-expanded={isExpanded}
-                              aria-label={
-                                isExpanded
-                                  ? `Tutup rincian verifikasi @${b.username_ig}`
-                                  : `Buka rincian verifikasi @${b.username_ig}`
-                              }
-                              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
-                            >
-                              {isExpanded ? (
-                                <ChevronDown className="h-3.5 w-3.5" />
-                              ) : (
-                                <ChevronRight className="h-3.5 w-3.5" />
-                              )}
-                            </button>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-mono text-xs font-bold text-slate-900 truncate">
-                                  @{b.username_ig}
-                                </span>
-                                {b.buyer?.nama_penerima && (
-                                  <span className="text-[11px] text-slate-500 truncate max-w-[130px]">
-                                    · {b.buyer.nama_penerima}
-                                  </span>
+                        <div
+                          onClick={() => toggleExpand(b.key)}
+                          className="p-3.5 sm:p-4 space-y-3 cursor-pointer"
+                        >
+                          {/* Top: Buyer & Agenda + Total Tagihan */}
+                          <div className="flex items-start justify-between gap-2.5 min-w-0">
+                            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleExpand(b.key);
+                                }}
+                                aria-expanded={isExpanded}
+                                aria-label={
+                                  isExpanded
+                                    ? `Tutup rincian verifikasi @${b.username_ig}`
+                                    : `Buka rincian verifikasi @${b.username_ig}`
+                                }
+                                className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
+                              >
+                                {isExpanded ? (
+                                  <ChevronDown className="h-4 w-4" />
+                                ) : (
+                                  <ChevronRight className="h-4 w-4" />
                                 )}
+                              </button>
+                              <div className="min-w-0 flex-1">
+                                <p className="font-mono text-xs sm:text-sm font-bold text-slate-900 break-all sm:break-normal sm:truncate">
+                                  @{b.username_ig}
+                                </p>
+                                {b.buyer?.nama_penerima && (
+                                  <p className="text-[11px] text-slate-500 truncate">
+                                    {b.buyer.nama_penerima}
+                                  </p>
+                                )}
+                                <p className="text-[11px] font-semibold text-blue-700 truncate">
+                                  {b.saleName}
+                                </p>
                               </div>
-                              <p className="text-[11px] font-semibold text-blue-700 truncate max-w-[220px]">
-                                {b.saleName}
+                            </div>
+
+                            <div className="text-right shrink-0">
+                              <p className="font-mono text-xs sm:text-sm font-bold text-blue-700 tabular-nums">
+                                {formatRupiah(totalTagihan)}
+                              </p>
+                              <p className="text-[11px] text-slate-500 font-mono tabular-nums">
+                                Barang {formatRupiah(b.subtotal)}
                               </p>
                             </div>
                           </div>
-                        </td>
 
-                        {/* Ringkasan & Status */}
-                        <td className="px-2.5 py-2.5 align-middle">
-                          <div className="flex flex-wrap items-center gap-1.5 min-w-[200px]">
+                          {/* Middle: Status & Summary */}
+                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                             <span className="inline-flex items-center rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 whitespace-nowrap">
                               Belum Bayar
                             </span>
@@ -485,273 +764,157 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
                               </span>
                             )}
                           </div>
-                        </td>
 
-                        {/* Total Tagihan */}
-                        <td className="px-2.5 py-2.5 text-right align-middle whitespace-nowrap">
-                          <p className="font-mono text-sm font-bold text-blue-700 tabular-nums">
-                            {formatRupiah(totalTagihan)}
-                          </p>
-                          <p className="text-[11px] text-slate-500 font-mono tabular-nums">
-                            Barang {formatRupiah(b.subtotal)}
-                          </p>
-                        </td>
+                          {/* Bottom: Action Buttons */}
+                          <div className="pt-0.5">{renderActionButtons(b, 'mobile')}</div>
+                        </div>
 
-                        {/* Sticky Row Actions */}
-                        <td
-                          onClick={(e) => e.stopPropagation()}
-                          className={`sticky right-0 z-10 border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right align-middle whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)] transition-colors ${
-                            isExpanded ? 'bg-blue-50/40' : 'bg-white group-hover:bg-slate-50'
-                          }`}
-                        >
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleConfirmParkir(b);
-                              }}
-                              title="Opsi 1: Lunas & Parkir (Keep Barang)"
-                              className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-900 hover:bg-amber-100 transition-colors whitespace-nowrap"
-                            >
-                              <Package className="h-3.5 w-3.5 shrink-0" />
-                              Parkir
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setLabelTargetKey(b.key);
-                              }}
-                              title="Opsi 2: Lunas & Kirim Sekarang"
-                              className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-blue-800 transition-colors whitespace-nowrap"
-                            >
-                              <Truck className="h-3.5 w-3.5 shrink-0" />
-                              Kirim
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openBatalModal(b);
-                              }}
-                              title="Opsi 3: Tandai Batal (Tidak Bayar & Blokir Buyer)"
-                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-800 hover:bg-rose-100 transition-colors whitespace-nowrap"
-                            >
-                              <Ban className="h-3.5 w-3.5 shrink-0" />
-                              Batal
-                            </button>
+                        {isExpanded && (
+                          <div className="border-t border-slate-100 bg-slate-50/80 p-3 sm:p-4">
+                            {renderExpandedVerification(b)}
                           </div>
-                        </td>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop Table Layout (lg and above) */}
+                <div className="hidden lg:block overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                        <th className="pl-3.5 pr-2 py-2.5 whitespace-nowrap">Buyer &amp; Agenda</th>
+                        <th className="px-2.5 py-2.5 whitespace-nowrap">Ringkasan &amp; Status</th>
+                        <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Total Tagihan</th>
+                        <th className="border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right whitespace-nowrap">
+                          Aksi
+                        </th>
                       </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {unpaidBuyers.map((b) => {
+                        const isExpanded = Boolean(expandedKeys[b.key]);
+                        const numericOngkir = getNumericOngkirForBuyer(b);
+                        const saldoOngkirParkir = b.buyer?.saldo_ongkir_parkir ?? 0;
+                        const totalTagihan = b.subtotal + numericOngkir;
 
-                      {/* Expanded Verification Detail */}
-                      {isExpanded && (
-                        <tr className="bg-slate-50/80">
-                          <td colSpan={4} className="p-3 sm:p-4 border-t border-slate-100">
-                            <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
-                              <div className="flex flex-col gap-2 border-b border-slate-100 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
-                                <div className="min-w-0">
-                                  <p className="text-xs font-semibold text-slate-500">
-                                    VERIFIKASI PEMBAYARAN ·{' '}
-                                    <span className="text-blue-700">{b.saleName}</span>
-                                  </p>
-                                  <h3 className="mt-0.5 font-mono text-lg font-bold text-slate-900">
-                                    @{b.username_ig}
-                                    {b.buyer?.nama_penerima && (
-                                      <span className="ml-2 font-sans text-sm font-medium text-slate-600">
-                                        ({b.buyer.nama_penerima})
-                                      </span>
-                                    )}
-                                  </h3>
-                                </div>
-                                <div className="text-left sm:text-right shrink-0">
-                                  <p className="text-xs text-slate-500">Total Transfer Diharapkan</p>
-                                  <p className="font-mono text-xl font-bold text-blue-700 tabular-nums">
-                                    {formatRupiah(totalTagihan)}
-                                  </p>
-                                </div>
-                              </div>
-
-                              {/* Current Session Items */}
-                              <div>
-                                <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wide mb-2">
-                                  Ringkasan Item Sesi Ini ({b.items.length} item)
-                                </h4>
-                                <div className="overflow-x-auto rounded-lg border border-slate-200">
-                                  <table className="w-full text-left text-xs">
-                                    <thead>
-                                      <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
-                                        <th className="px-3 py-2">Item</th>
-                                        <th className="px-2.5 py-2 text-right">Qty</th>
-                                        <th className="px-3 py-2 text-right">Harga</th>
-                                        <th className="px-3 py-2 text-right">Subtotal</th>
-                                      </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100">
-                                      {b.items.map((item) => (
-                                        <tr key={item.id_trx}>
-                                          <td className="px-3 py-2 font-medium text-slate-800">
-                                            {item.nama_item}
-                                          </td>
-                                          <td className="px-2.5 py-2 text-right font-mono text-xs tabular-nums">
-                                            {item.qty}
-                                          </td>
-                                          <td className="px-3 py-2 text-right font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
-                                            {formatRupiah(item.harga_satuan)}
-                                          </td>
-                                          <td className="px-3 py-2 text-right font-mono text-xs font-bold text-slate-900 tabular-nums whitespace-nowrap">
-                                            {formatRupiah(item.subtotal)}
-                                          </td>
-                                        </tr>
-                                      ))}
-                                    </tbody>
-                                  </table>
-                                </div>
-                              </div>
-
-                              {/* Ongkir Confirmation */}
-                              <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3.5 sm:grid-cols-2 sm:items-center">
-                                <div>
-                                  <label
-                                    htmlFor={`verif-ongkir-${b.key}`}
-                                    className="block text-xs font-bold text-slate-700 mb-1"
-                                  >
-                                    Nominal Ongkir yang Dibayar Sesi Ini
-                                  </label>
-                                  <input
-                                    id={`verif-ongkir-${b.key}`}
-                                    type="text"
-                                    inputMode="numeric"
-                                    value={ongkirInputVal}
-                                    onChange={(e) =>
-                                      setOngkirByKey((prev) => ({
-                                        ...prev,
-                                        [b.key]: e.target.value.replace(/[^\d]/g, ''),
-                                      }))
+                        return (
+                          <React.Fragment key={b.key}>
+                            <tr
+                              onClick={() => toggleExpand(b.key)}
+                              className={`group cursor-pointer transition-colors ${
+                                isExpanded ? 'bg-blue-50/40' : 'bg-white hover:bg-slate-50'
+                              }`}
+                            >
+                              {/* Buyer & Agenda */}
+                              <td className="pl-3.5 pr-2 py-2.5 align-middle">
+                                <div className="flex items-center gap-2 min-w-[175px]">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      toggleExpand(b.key);
+                                    }}
+                                    aria-expanded={isExpanded}
+                                    aria-label={
+                                      isExpanded
+                                        ? `Tutup rincian verifikasi @${b.username_ig}`
+                                        : `Buka rincian verifikasi @${b.username_ig}`
                                     }
-                                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-sm font-bold text-slate-900 tabular-nums focus:border-blue-600 focus:outline-none"
-                                  />
-                                </div>
-                                <div className="text-xs text-slate-600 space-y-1">
-                                  <p>
-                                    Subtotal barang sesi ini:{' '}
-                                    <span className="font-mono font-bold text-slate-900">
-                                      {formatRupiah(b.subtotal)}
-                                    </span>
-                                  </p>
-                                  <p>
-                                    Saldo ongkir parkir tersimpan saat ini:{' '}
-                                    <span className="font-mono font-bold text-emerald-700">
-                                      {formatRupiah(saldoOngkirParkir)}
-                                    </span>
-                                  </p>
-                                </div>
-                              </div>
-
-                              {/* Existing Parked Items */}
-                              {b.oldParked.length > 0 && (
-                                <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-3.5 space-y-2.5">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="text-xs font-bold text-amber-900">
-                                      Barang Parkir Lama Milik @{b.username_ig} (
-                                      {b.oldParked.length} item)
-                                    </span>
-                                    <span className="font-mono text-xs font-semibold text-amber-800">
-                                      Saldo Ongkir: {formatRupiah(saldoOngkirParkir)}
-                                    </span>
-                                  </div>
-                                  <ul className="space-y-1 text-xs text-amber-950">
-                                    {b.oldParked.map((p) => {
-                                      const originName =
-                                        db.agenda_sale.find((s) => s.id_sale === p.id_sale)?.nama_sale ||
-                                        p.id_sale;
-                                      return (
-                                        <li
-                                          key={p.id_trx}
-                                          className="flex items-center justify-between gap-2"
-                                        >
-                                          <span>
-                                            • {p.nama_item} ({p.qty}x)
-                                          </span>
-                                          <span className="text-amber-700 shrink-0">{originName}</span>
-                                        </li>
-                                      );
-                                    })}
-                                  </ul>
-                                  <p className="pt-1 text-[11px] font-medium text-amber-800">
-                                    Semua barang parkir di atas otomatis ikut dikirim bersama sesi ini
-                                    saat memilih{' '}
-                                    <span className="font-bold">Opsi 2: Lunas &amp; Kirim Sekarang</span>.
-                                  </p>
-                                </div>
-                              )}
-
-                              {/* 3 Main Decision Buttons */}
-                              <div className="space-y-2.5 pt-1">
-                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleConfirmParkir(b)}
-                                    className="flex flex-col items-start gap-1 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-left hover:bg-amber-100 transition-colors"
+                                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
                                   >
-                                    <div className="flex items-center gap-2 text-amber-900 font-bold text-sm">
-                                      <Package className="h-4 w-4 shrink-0" />
-                                      Opsi 1: Lunas &amp; Parkir (Keep Barang)
-                                    </div>
-                                    <p className="text-xs text-amber-800">
-                                      Item sesi ini jadi Lunas &amp; Parkir. Ongkir sesi (
-                                      {formatRupiah(numericOngkir)}) diakumulasi ke saldo ongkir parkir
-                                      buyer.
-                                    </p>
+                                    {isExpanded ? (
+                                      <ChevronDown className="h-3.5 w-3.5" />
+                                    ) : (
+                                      <ChevronRight className="h-3.5 w-3.5" />
+                                    )}
                                   </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={() => setLabelTargetKey(b.key)}
-                                    className="flex flex-col items-start gap-1 rounded-xl bg-blue-700 p-3.5 text-left text-white hover:bg-blue-800 transition-colors"
-                                  >
-                                    <div className="flex items-center gap-2 font-bold text-sm">
-                                      <Truck className="h-4 w-4 shrink-0" />
-                                      Opsi 2: Lunas &amp; Kirim Sekarang
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="font-mono text-xs font-bold text-slate-900 truncate">
+                                        @{b.username_ig}
+                                      </span>
+                                      {b.buyer?.nama_penerima && (
+                                        <span className="text-[11px] text-slate-500 truncate max-w-[130px]">
+                                          · {b.buyer.nama_penerima}
+                                        </span>
+                                      )}
                                     </div>
-                                    <p className="text-xs text-blue-100">
-                                      {b.oldParked.length > 0
-                                        ? `Kirim item sesi ini + ${b.oldParked.length} barang parkir lama, lalu reset saldo ongkir ke Rp 0.`
-                                        : 'Tandai seluruh item sesi ini Lunas & Kirim pada agenda sale ini.'}
-                                    </p>
-                                  </button>
-                                </div>
-
-                                <button
-                                  type="button"
-                                  onClick={() => openBatalModal(b)}
-                                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50/70 px-4 py-3 text-left hover:bg-rose-100/80 transition-colors"
-                                >
-                                  <div>
-                                    <div className="flex items-center gap-2 text-rose-800 font-bold text-sm">
-                                      <Ban className="h-4 w-4" />
-                                      Opsi 3: Tandai Batal (Tidak Bayar &amp; Blokir Buyer)
-                                    </div>
-                                    <p className="mt-0.5 text-xs text-rose-700">
-                                      Batalkan semua tagihan sesi ini karena buyer tidak bayar dan masukkan @
-                                      {b.username_ig} ke daftar blokir beserta catatan alasannya.
+                                    <p className="text-[11px] font-semibold text-blue-700 truncate max-w-[220px]">
+                                      {b.saleName}
                                     </p>
                                   </div>
-                                </button>
-                              </div>
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </React.Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                                </div>
+                              </td>
+
+                              {/* Ringkasan & Status */}
+                              <td className="px-2.5 py-2.5 align-middle">
+                                <div className="flex flex-wrap items-center gap-1.5 min-w-[185px]">
+                                  <span className="inline-flex items-center rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 whitespace-nowrap">
+                                    Belum Bayar
+                                  </span>
+                                  {b.isCod && (
+                                    <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 whitespace-nowrap">
+                                      COD
+                                    </span>
+                                  )}
+                                  <span className="text-[11px] text-slate-600 whitespace-nowrap">
+                                    <span className="font-semibold text-slate-800">
+                                      {b.items.length} baris
+                                    </span>{' '}
+                                    · {b.totalQty} pcs · Ongkir{' '}
+                                    <span className="font-mono font-semibold text-slate-800">
+                                      {formatRupiah(numericOngkir)}
+                                    </span>
+                                  </span>
+                                  {b.oldParked.length > 0 && (
+                                    <span className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 whitespace-nowrap">
+                                      +{b.oldParked.length} parkir lama (saldo{' '}
+                                      {formatRupiah(saldoOngkirParkir)})
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+
+                              {/* Total Tagihan */}
+                              <td className="px-2.5 py-2.5 text-right align-middle whitespace-nowrap">
+                                <p className="font-mono text-sm font-bold text-blue-700 tabular-nums">
+                                  {formatRupiah(totalTagihan)}
+                                </p>
+                                <p className="text-[11px] text-slate-500 font-mono tabular-nums">
+                                  Barang {formatRupiah(b.subtotal)}
+                                </p>
+                              </td>
+
+                              {/* Row Actions */}
+                              <td
+                                onClick={(e) => e.stopPropagation()}
+                                className={`border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right align-middle transition-colors ${
+                                  isExpanded ? 'bg-blue-50/40' : 'bg-white group-hover:bg-slate-50'
+                                }`}
+                              >
+                                {renderActionButtons(b, 'desktop')}
+                              </td>
+                            </tr>
+
+                            {/* Expanded Verification Detail */}
+                            {isExpanded && (
+                              <tr className="bg-slate-50/80">
+                                <td colSpan={4} className="p-3 sm:p-4 border-t border-slate-100">
+                                  {renderExpandedVerification(b)}
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            );
+          })()}
         </div>
       )}
 
