@@ -22,7 +22,6 @@ import { exportDatabaseToExcel } from '../utils/excelExport';
 import {
   formatRupiah,
   formatTanggal,
-  formatWaktuSingkat,
   normalizeUsername,
   parseNumericInput,
 } from '../utils/format';
@@ -605,40 +604,6 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
     onToast('success', 'Baris transaksi diperbarui.');
   };
 
-  const handleDuplicate = (trx: Transaksi) => {
-    if (blockedSet.has(trx.username_ig)) {
-      onToast('error', `@${trx.username_ig} berstatus DIBLOKIR, tidak dapat duplikat item.`);
-      return;
-    }
-    const hasUnpaidInOtherSale = db.transaksi.some(
-      (t) =>
-        t.username_ig === trx.username_ig &&
-        t.id_sale !== trx.id_sale &&
-        t.status_kirim !== 'Batal' &&
-        t.status_bayar === 'Belum Bayar'
-    );
-    if (hasUnpaidInOtherSale) {
-      onToast(
-        'error',
-        `@${trx.username_ig} masih Belum Bayar di sale sebelumnya. Selesaikan di Verifikasi Bayar dulu.`
-      );
-      return;
-    }
-    onAddTransaction({
-      id_sale: trx.id_sale,
-      username_ig: trx.username_ig,
-      nama_item: trx.nama_item,
-      qty: trx.qty,
-      harga_satuan: trx.harga_satuan,
-      subtotal: trx.subtotal,
-      ongkir_dibayar_sesi: 0,
-      status_bayar: 'Belum Bayar',
-      status_kirim: 'Menunggu Verifikasi',
-      id_sale_dikirim: null,
-    });
-    onToast('info', `Baris diduplikasi untuk @${trx.username_ig}`);
-  };
-
   const saleTotals = useMemo(() => {
     if (!isAllSales && !activeSale) return { activeRows: 0, subtotal: 0, buyers: 0 };
     const validSaleIds = new Set(db.agenda_sale.map((s) => s.id_sale));
@@ -655,244 +620,259 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
   }, [db.transaksi, db.agenda_sale, isAllSales, activeSale]);
 
   return (
-    <div className="space-y-4 min-w-0 overflow-x-clip">
+    <div className="space-y-4 w-full max-w-full min-w-0 overflow-x-clip">
       {/* Agenda Sale Selector & Creator */}
-      <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-            <div className="min-w-0 w-full sm:w-auto">
-              <label
-                htmlFor="sale-selector"
-                className="block text-xs font-semibold text-slate-500 mb-1"
-              >
-                Agenda Sale Aktif Saat Ini
-              </label>
-              <div className="flex flex-wrap items-center gap-2">
-                <div ref={saleDropdownRef} className="relative w-full sm:w-auto min-w-0">
-                  <button
-                    id="sale-selector"
-                    type="button"
-                    aria-haspopup="listbox"
-                    aria-expanded={saleDropdownOpen}
-                    disabled={db.agenda_sale.length === 0}
-                    onClick={() => setSaleDropdownOpen((v) => !v)}
-                    className="flex w-full sm:w-auto sm:min-w-[280px] sm:max-w-[360px] items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-left text-xs font-semibold text-slate-900 hover:border-slate-400 focus:border-blue-600 focus:outline-none disabled:bg-slate-50 disabled:text-slate-400"
+      <div className="w-full max-w-full min-w-0 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3">
+        {/* Top Band: Agenda Selector + Status Toggle (left) & Status Health Badges (right) */}
+        <div className="min-w-0">
+          <label
+            htmlFor="sale-selector"
+            className="block text-xs font-semibold text-slate-500 mb-1.5"
+          >
+            Agenda Sale Aktif Saat Ini
+          </label>
+          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between min-w-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <div ref={saleDropdownRef} className="relative w-full sm:w-auto min-w-0 max-w-full">
+                <button
+                  id="sale-selector"
+                  type="button"
+                  aria-haspopup="listbox"
+                  aria-expanded={saleDropdownOpen}
+                  disabled={db.agenda_sale.length === 0}
+                  onClick={() => setSaleDropdownOpen((v) => !v)}
+                  className="flex w-full max-w-full sm:min-w-[250px] sm:max-w-[340px] items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-left text-xs font-semibold text-slate-900 hover:border-slate-400 focus:border-blue-600 focus:outline-none disabled:bg-slate-50 disabled:text-slate-400"
+                >
+                  <span className="truncate">
+                    {db.agenda_sale.length === 0
+                      ? 'Belum ada agenda sale'
+                      : isAllSales
+                      ? `Semua agenda sale (${db.agenda_sale.length} agenda)`
+                      : activeSale
+                      ? `${activeSale.nama_sale} (${formatTanggal(activeSale.tanggal)})`
+                      : 'Pilih agenda sale'}
+                  </span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 shrink-0 text-slate-500 transition-transform ${
+                      saleDropdownOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {saleDropdownOpen && db.agenda_sale.length > 0 && (
+                  <div
+                    role="listbox"
+                    aria-label="Daftar pilihan Agenda Sale"
+                    className="absolute left-0 top-full z-30 mt-1.5 w-full sm:w-[460px] max-w-[calc(100vw-2rem)] max-h-[360px] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl divide-y divide-slate-100"
                   >
-                    <span className="truncate">
-                      {db.agenda_sale.length === 0
-                        ? 'Belum ada agenda sale'
-                        : isAllSales
-                        ? `Semua agenda sale (${db.agenda_sale.length} agenda)`
-                        : activeSale
-                        ? `${activeSale.nama_sale} (${formatTanggal(activeSale.tanggal)})`
-                        : 'Pilih agenda sale'}
-                    </span>
-                    <ChevronDown
-                      className={`h-3.5 w-3.5 shrink-0 text-slate-500 transition-transform ${
-                        saleDropdownOpen ? 'rotate-180' : ''
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={isAllSales}
+                      onClick={() => {
+                        onSelectSaleId('ALL');
+                        setSaleDropdownOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs transition-colors ${
+                        isAllSales
+                          ? 'bg-blue-50/80 text-blue-900 font-bold'
+                          : 'text-slate-800 hover:bg-slate-50 font-semibold'
                       }`}
-                    />
-                  </button>
-
-                  {saleDropdownOpen && db.agenda_sale.length > 0 && (
-                    <div
-                      role="listbox"
-                      aria-label="Daftar pilihan Agenda Sale"
-                      className="absolute left-0 top-full z-30 mt-1.5 w-full min-w-[290px] sm:w-[460px] max-w-[calc(100vw-2rem)] max-h-[360px] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl divide-y divide-slate-100"
                     >
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={isAllSales}
-                        onClick={() => {
-                          onSelectSaleId('ALL');
-                          setSaleDropdownOpen(false);
-                        }}
-                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs transition-colors ${
-                          isAllSales
-                            ? 'bg-blue-50/80 text-blue-900 font-bold'
-                            : 'text-slate-800 hover:bg-slate-50 font-semibold'
-                        }`}
-                      >
-                        <span>Semua agenda sale ({db.agenda_sale.length} agenda)</span>
-                        {isAllSales && <Check className="h-3.5 w-3.5 shrink-0 text-blue-700" />}
-                      </button>
+                      <span>Semua agenda sale ({db.agenda_sale.length} agenda)</span>
+                      {isAllSales && <Check className="h-3.5 w-3.5 shrink-0 text-blue-700" />}
+                    </button>
 
-                      <div className="pt-1 space-y-1">
-                        {sortedAgendaSales.map((s) => {
-                          const isSelected = !isAllSales && activeSale?.id_sale === s.id_sale;
-                          const health = saleHealthById.get(s.id_sale);
-                          const shipBreakdownTitle = health
-                            ? [
-                                health.belumResiCount > 0
-                                  ? `${health.belumResiCount} belum proses kirim / belum input resi/COD`
-                                  : '',
-                                health.belumTerinfoCount > 0
-                                  ? `${health.belumTerinfoCount} sudah ada resi tapi belum terinfo ke buyer`
-                                  : '',
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')
-                            : '';
+                    <div className="pt-1 space-y-1">
+                      {sortedAgendaSales.map((s) => {
+                        const isSelected = !isAllSales && activeSale?.id_sale === s.id_sale;
+                        const health = saleHealthById.get(s.id_sale);
+                        const shipBreakdownTitle = health
+                          ? [
+                              health.belumResiCount > 0
+                                ? `${health.belumResiCount} belum proses kirim / belum input resi/COD`
+                                : '',
+                              health.belumTerinfoCount > 0
+                                ? `${health.belumTerinfoCount} sudah ada resi tapi belum terinfo ke buyer`
+                                : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')
+                          : '';
 
-                          return (
-                            <button
-                              key={s.id_sale}
-                              type="button"
-                              role="option"
-                              aria-selected={isSelected}
-                              onClick={() => {
-                                onSelectSaleId(s.id_sale);
-                                setSaleDropdownOpen(false);
-                              }}
-                              className={`flex w-full flex-col gap-1.5 rounded-lg px-3 py-2 text-left transition-colors ${
-                                isSelected
-                                  ? 'bg-blue-50/80 ring-1 ring-inset ring-blue-200'
-                                  : 'hover:bg-slate-50'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="min-w-0 flex items-center gap-1.5">
-                                  {isSelected && (
-                                    <Check className="h-3.5 w-3.5 shrink-0 text-blue-700" />
-                                  )}
-                                  <span
-                                    className={`text-xs font-bold truncate ${
-                                      isSelected ? 'text-blue-900' : 'text-slate-900'
-                                    }`}
-                                  >
-                                    {s.nama_sale}
-                                  </span>
-                                  <span className="text-[11px] text-slate-500 shrink-0">
-                                    ({formatTanggal(s.tanggal)})
-                                  </span>
-                                </div>
-                                <SaleStatusBadge status={s.status_sale} />
+                        return (
+                          <button
+                            key={s.id_sale}
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            onClick={() => {
+                              onSelectSaleId(s.id_sale);
+                              setSaleDropdownOpen(false);
+                            }}
+                            className={`flex w-full flex-col gap-1.5 rounded-lg px-3 py-2 text-left transition-colors ${
+                              isSelected
+                                ? 'bg-blue-50/80 ring-1 ring-inset ring-blue-200'
+                                : 'hover:bg-slate-50'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0 flex items-center gap-1.5">
+                                {isSelected && (
+                                  <Check className="h-3.5 w-3.5 shrink-0 text-blue-700" />
+                                )}
+                                <span
+                                  className={`text-xs font-bold truncate ${
+                                    isSelected ? 'text-blue-900' : 'text-slate-900'
+                                  }`}
+                                >
+                                  {s.nama_sale}
+                                </span>
+                                <span className="text-[11px] text-slate-500 shrink-0">
+                                  ({formatTanggal(s.tanggal)})
+                                </span>
                               </div>
+                              <SaleStatusBadge status={s.status_sale} />
+                            </div>
 
-                              {health && (
-                                <div className="flex flex-wrap items-center gap-1">
-                                  {health.totalRows === 0 ? (
-                                    <span className="text-[11px] text-slate-400">
-                                      Belum ada transaksi
-                                    </span>
-                                  ) : health.isAllClear ? (
-                                    <span className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                                      <CheckCircle2 className="h-3 w-3 shrink-0" />
-                                      Semua beres
-                                    </span>
-                                  ) : (
-                                    <>
-                                      {health.belumInvoice > 0 && (
-                                        <span className="rounded border border-orange-200 bg-orange-50 px-1.5 py-0.5 text-[10px] font-semibold text-orange-800">
-                                          {health.belumInvoice} Belum Di-invoice
-                                        </span>
-                                      )}
-                                      {health.belumBayar > 0 && (
-                                        <span className="rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">
-                                          {health.belumBayar} Belum Bayar
-                                        </span>
-                                      )}
-                                      {health.parkir > 0 && (
-                                        <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
-                                          {health.parkir} Parkir
-                                        </span>
-                                      )}
-                                      {health.perluDikirim > 0 && (
-                                        <span
-                                          title={shipBreakdownTitle}
-                                          className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800"
-                                        >
-                                          {health.perluDikirim} Perlu Dikirim
-                                        </span>
-                                      )}
-                                    </>
-                                  )}
-                                </div>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
+                            {health && (
+                              <div className="flex flex-wrap items-center gap-1">
+                                {health.totalRows === 0 ? (
+                                  <span className="text-[11px] text-slate-400">
+                                    Belum ada transaksi
+                                  </span>
+                                ) : health.isAllClear ? (
+                                  <span className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                    <CheckCircle2 className="h-3 w-3 shrink-0" />
+                                    Semua beres
+                                  </span>
+                                ) : (
+                                  <>
+                                    {health.belumInvoice > 0 && (
+                                      <span className="rounded border border-orange-200 bg-orange-50 px-1.5 py-0.5 text-[10px] font-semibold text-orange-800">
+                                        {health.belumInvoice} Belum Di-invoice
+                                      </span>
+                                    )}
+                                    {health.belumBayar > 0 && (
+                                      <span className="rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">
+                                        {health.belumBayar} Belum Bayar
+                                      </span>
+                                    )}
+                                    {health.parkir > 0 && (
+                                      <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                                        {health.parkir} Parkir
+                                      </span>
+                                    )}
+                                    {health.perluDikirim > 0 && (
+                                      <span
+                                        title={shipBreakdownTitle}
+                                        className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800"
+                                      >
+                                        {health.perluDikirim} Perlu Dikirim
+                                      </span>
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
-                  )}
-                </div>
-
-                {!isAllSales && activeSale && (
-                  <button
-                    type="button"
-                    onClick={() => onToggleSaleStatus(activeSale.id_sale)}
-                    title="Klik untuk ubah status Aktif / Selesai"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <SaleStatusBadge status={activeSale.status_sale} />
-                    <span>Ubah Status</span>
-                  </button>
+                  </div>
                 )}
               </div>
 
-              {!isAllSales && activeSale && activeSaleHealth && (
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  {activeSaleHealth.totalRows === 0 ? (
-                    <span className="text-[11px] text-slate-400">
-                      Agenda ini belum memiliki transaksi.
-                    </span>
-                  ) : activeSaleHealth.isAllClear ? (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                      <CheckCircle2 className="h-3 w-3 shrink-0" />
-                      Semua beres
-                    </span>
-                  ) : (
-                    <>
-                      {activeSaleHealth.belumInvoice > 0 && (
-                        <span className="rounded-md border border-orange-200 bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-orange-800">
-                          {activeSaleHealth.belumInvoice} Belum Di-invoice
-                        </span>
-                      )}
-                      {activeSaleHealth.belumBayar > 0 && (
-                        <span className="rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
-                          {activeSaleHealth.belumBayar} Belum Bayar
-                        </span>
-                      )}
-                      {activeSaleHealth.parkir > 0 && (
-                        <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                          {activeSaleHealth.parkir} Parkir
-                        </span>
-                      )}
-                      {activeSaleHealth.perluDikirim > 0 && (
-                        <span
-                          title={[
-                            activeSaleHealth.belumResiCount > 0
-                              ? `${activeSaleHealth.belumResiCount} belum proses kirim / belum input resi/COD`
-                              : '',
-                            activeSaleHealth.belumTerinfoCount > 0
-                              ? `${activeSaleHealth.belumTerinfoCount} sudah ada resi tapi belum terinfo ke buyer`
-                              : '',
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                          className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800"
-                        >
-                          {activeSaleHealth.perluDikirim} Perlu Dikirim
-                        </span>
-                      )}
-                    </>
-                  )}
-                </div>
+              {!isAllSales && activeSale && (
+                <button
+                  type="button"
+                  onClick={() => onToggleSaleStatus(activeSale.id_sale)}
+                  title="Klik untuk ubah status Aktif / Selesai"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <SaleStatusBadge status={activeSale.status_sale} />
+                  <span>Ubah Status</span>
+                </button>
               )}
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {(isAllSales || activeSale) && (
-              <div className="text-xs text-slate-500 tabular-nums mr-1">
-                <span className="font-semibold text-slate-900">{saleTotals.activeRows}</span> item ·{' '}
-                <span className="font-semibold text-slate-900">{saleTotals.buyers}</span> buyer ·{' '}
-                <span className="font-mono font-bold text-slate-900">
-                  {formatRupiah(saleTotals.subtotal)}
-                </span>
+            {!isAllSales && activeSale && activeSaleHealth && (
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0 lg:justify-end">
+                {activeSaleHealth.totalRows === 0 ? (
+                  <span className="text-[11px] text-slate-400">
+                    Agenda ini belum memiliki transaksi.
+                  </span>
+                ) : activeSaleHealth.isAllClear ? (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                    <CheckCircle2 className="h-3 w-3 shrink-0" />
+                    Semua beres
+                  </span>
+                ) : (
+                  <>
+                    {activeSaleHealth.belumInvoice > 0 && (
+                      <span className="rounded-md border border-orange-200 bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-orange-800">
+                        {activeSaleHealth.belumInvoice} Belum Di-invoice
+                      </span>
+                    )}
+                    {activeSaleHealth.belumBayar > 0 && (
+                      <span className="rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
+                        {activeSaleHealth.belumBayar} Belum Bayar
+                      </span>
+                    )}
+                    {activeSaleHealth.parkir > 0 && (
+                      <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                        {activeSaleHealth.parkir} Parkir
+                      </span>
+                    )}
+                    {activeSaleHealth.perluDikirim > 0 && (
+                      <span
+                        title={[
+                          activeSaleHealth.belumResiCount > 0
+                            ? `${activeSaleHealth.belumResiCount} belum proses kirim / belum input resi/COD`
+                            : '',
+                          activeSaleHealth.belumTerinfoCount > 0
+                            ? `${activeSaleHealth.belumTerinfoCount} sudah ada resi tapi belum terinfo ke buyer`
+                            : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                        className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800"
+                      >
+                        {activeSaleHealth.perluDikirim} Perlu Dikirim
+                      </span>
+                    )}
+                  </>
+                )}
               </div>
             )}
+          </div>
+        </div>
+
+        {/* Bottom Band: Numeric Summary (left) & Primary Actions (right) */}
+        <div className="flex flex-col gap-2.5 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between min-w-0">
+          {(isAllSales || activeSale) ? (
+            <div className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 tabular-nums min-w-0">
+              <span>
+                <span className="font-semibold text-slate-900">{saleTotals.activeRows}</span> item
+              </span>
+              <span aria-hidden="true" className="text-slate-300">
+                ·
+              </span>
+              <span>
+                <span className="font-semibold text-slate-900">{saleTotals.buyers}</span> buyer
+              </span>
+              <span aria-hidden="true" className="text-slate-300">
+                ·
+              </span>
+              <span className="font-mono font-bold text-slate-900">
+                {formatRupiah(saleTotals.subtotal)}
+              </span>
+            </div>
+          ) : (
+            <div />
+          )}
+
+          <div className="flex w-full sm:w-auto max-w-full flex-wrap items-center gap-2 sm:justify-end min-w-0">
             {(isAllSales || activeSale) && (
               <button
                 type="button"
@@ -917,10 +897,10 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
                     ? 'Export Excel seluruh agenda sale'
                     : 'Export Excel khusus agenda sale yang sedang dipilih'
                 }
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex flex-1 min-[420px]:flex-initial items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors whitespace-nowrap"
               >
-                <FileSpreadsheet className="h-3.5 w-3.5" />
-                Export Excel
+                <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+                <span>Export Excel</span>
               </button>
             )}
             {!isAllSales && activeSale && (
@@ -928,19 +908,19 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
                 type="button"
                 onClick={() => setDeleteSaleTarget(activeSale)}
                 title="Hapus agenda sale ini beserta seluruh transaksinya"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex flex-1 min-[420px]:flex-initial items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors whitespace-nowrap"
               >
-                <Trash2 className="h-3.5 w-3.5" />
-                Hapus Agenda
+                <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                <span>Hapus Agenda</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => setShowNewSaleForm((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex flex-1 min-[420px]:flex-initial items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 transition-colors whitespace-nowrap"
             >
-              <CalendarPlus className="h-3.5 w-3.5" />
-              {showNewSaleForm ? 'Tutup Form Agenda' : 'Agenda Sale Baru'}
+              <CalendarPlus className="h-3.5 w-3.5 shrink-0" />
+              <span>{showNewSaleForm ? 'Tutup Form Agenda' : 'Agenda Sale Baru'}</span>
             </button>
           </div>
         </div>
@@ -948,9 +928,9 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
         {showNewSaleForm && (
           <form
             onSubmit={handleCreateSaleSubmit}
-            className="mt-4 grid grid-cols-1 gap-3 border-t border-slate-100 pt-4 sm:grid-cols-12 sm:items-end"
+            className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-3.5 sm:grid-cols-12 sm:items-end min-w-0"
           >
-            <div className="sm:col-span-6">
+            <div className="sm:col-span-6 min-w-0">
               <label className="block text-xs font-semibold text-slate-600 mb-1">
                 Nama Agenda Sale
               </label>
@@ -962,7 +942,7 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>
-            <div className="sm:col-span-3">
+            <div className="sm:col-span-3 min-w-0">
               <label className="block text-xs font-semibold text-slate-600 mb-1">Tanggal</label>
               <input
                 type="date"
@@ -971,7 +951,7 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>
-            <div className="sm:col-span-3 flex gap-2">
+            <div className="sm:col-span-3 flex gap-2 min-w-0">
               <button
                 type="submit"
                 className="flex-1 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 transition-colors whitespace-nowrap"
@@ -986,10 +966,10 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
       {/* Super Fast Keyboard-Friendly Input Form */}
       <form
         onSubmit={handleQuickAdd}
-        className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4"
+        className="w-full max-w-full min-w-0 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4"
       >
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
             <h2 className="text-sm sm:text-base font-bold text-slate-900">Input Cepat Rekap Sale</h2>
             <p className="text-xs text-slate-500">
               Ketik harga angka polos (mis. <span className="font-mono">85000</span>) lalu tekan{' '}
@@ -999,9 +979,9 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
               untuk langsung simpan baris baru.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
             {isAllSales && targetEntrySale && (
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                 <label
                   htmlFor="quick-target-sale"
                   className="text-[11px] font-semibold text-slate-500 whitespace-nowrap"
@@ -1012,7 +992,7 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
                   id="quick-target-sale"
                   value={targetEntrySale.id_sale}
                   onChange={(e) => setQuickTargetSaleId(e.target.value)}
-                  className="max-w-[220px] rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
+                  className="max-w-full sm:max-w-[220px] rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
                 >
                   {[...db.agenda_sale]
                     .sort((a, b) => b.tanggal.localeCompare(a.tanggal))
@@ -1035,7 +1015,7 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12 sm:items-start">
           {/* Username IG with Autocomplete */}
-          <div className="sm:col-span-3">
+          <div className="sm:col-span-6 lg:col-span-3 min-w-0">
             <div className="mb-1 flex items-center justify-between gap-2">
               <label
                 htmlFor="quick-username"
@@ -1270,7 +1250,7 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
           </div>
 
           {/* Nama Item */}
-          <div className="sm:col-span-4">
+          <div className="sm:col-span-6 lg:col-span-3 min-w-0">
             <label htmlFor="quick-item" className="block text-xs font-semibold text-slate-700 mb-1">
               Nama Item Diecast
             </label>
@@ -1293,7 +1273,7 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
           </div>
 
           {/* Qty */}
-          <div className="sm:col-span-1">
+          <div className="sm:col-span-2 lg:col-span-1 min-w-0">
             <label htmlFor="quick-qty" className="block text-xs font-semibold text-slate-700 mb-1">
               Qty
             </label>
@@ -1305,12 +1285,12 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
               disabled={isEntryLocked}
               value={qtyInput}
               onChange={(e) => setQtyInput(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs sm:text-sm font-mono font-semibold text-slate-900 tabular-nums disabled:bg-slate-100 disabled:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/15"
+              className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs sm:text-sm font-mono font-semibold text-slate-900 tabular-nums disabled:bg-slate-100 disabled:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/15"
             />
           </div>
 
           {/* Harga Satuan */}
-          <div className="sm:col-span-2">
+          <div className="sm:col-span-5 lg:col-span-2 min-w-0">
             <label
               htmlFor="quick-price"
               className="block text-xs font-semibold text-slate-700 mb-1"
@@ -1335,11 +1315,11 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
           </div>
 
           {/* Submit */}
-          <div className="sm:col-span-2 sm:pt-[20px]">
+          <div className="sm:col-span-5 lg:col-span-3 sm:pt-[20px] min-w-0">
             <button
               type="submit"
               disabled={!targetEntrySale || isEntryLocked || isDraftUserUnregistered}
-              className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold text-white transition-colors whitespace-nowrap ${
+              className={`inline-flex w-full max-w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold text-white transition-colors text-center leading-tight ${
                 isDraftUserBlocked
                   ? 'bg-rose-400 cursor-not-allowed'
                   : isDraftUserUnpaidOther
@@ -1351,17 +1331,17 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
             >
               {isDraftUserBlocked ? (
                 <>
-                  <Ban className="h-4 w-4" />
-                  Diblokir
+                  <Ban className="h-4 w-4 shrink-0" />
+                  <span>Diblokir</span>
                 </>
               ) : isDraftUserUnpaidOther ? (
-                <>Belum Bayar</>
+                <span>Belum Bayar</span>
               ) : isDraftUserUnregistered ? (
-                <>Belum Terdaftar</>
+                <span>Belum Terdaftar</span>
               ) : (
                 <>
-                  <Plus className="h-4 w-4" />
-                  Simpan Baris
+                  <Plus className="h-4 w-4 shrink-0" />
+                  <span>Simpan Baris</span>
                 </>
               )}
             </button>
@@ -1370,7 +1350,7 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
       </form>
 
       {/* Transactions Table */}
-      <div className="rounded-xl border border-slate-200 bg-white overflow-x-clip">
+      <div className="w-full max-w-full min-w-0 rounded-xl border border-slate-200 bg-white overflow-x-clip">
         <div className="flex flex-col gap-3 border-b border-slate-100 p-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative w-full sm:max-w-xs">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -1437,7 +1417,7 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
                     <div key={trx.id_trx} className="bg-blue-50/70 p-3.5 sm:p-4 space-y-3 min-w-0">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-bold text-blue-800">
-                          Edit Baris Transaksi · {formatWaktuSingkat(trx.waktu_input)}
+                          Edit Baris Transaksi
                         </span>
                         <span className="font-mono text-xs font-bold text-slate-900 tabular-nums">
                           Subtotal:{' '}
@@ -1523,7 +1503,7 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
                 return (
                   <div
                     key={trx.id_trx}
-                    className={`min-w-0 transition-colors ${
+                    className={`w-full max-w-full min-w-0 transition-colors ${
                       isBatal ? 'bg-slate-50' : isExpanded ? 'bg-blue-50/20' : 'bg-white'
                     }`}
                   >
@@ -1558,7 +1538,7 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                               <span
-                                className={`font-mono text-xs sm:text-sm font-bold break-all sm:break-normal ${
+                                className={`font-mono text-xs sm:text-sm font-bold break-all ${
                                   blockedSet.has(trx.username_ig)
                                     ? 'line-through text-rose-600'
                                     : isBatal
@@ -1580,7 +1560,7 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
                               {trx.nama_item}
                             </p>
                             {isAllSales && (
-                              <p className="mt-0.5 text-[11px] font-semibold text-blue-700 truncate">
+                              <p className="mt-0.5 text-[11px] font-semibold text-blue-700 break-words">
                                 {originSaleName}
                               </p>
                             )}
@@ -1601,13 +1581,10 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
                         </div>
                       </div>
 
-                      {/* Middle: Status, Waktu & Tracking */}
-                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                        <BayarBadge status={trx.status_bayar} />
-                        <KirimBadge status={trx.status_kirim} />
-                        <span className="font-mono text-[11px] text-slate-500 whitespace-nowrap">
-                          · {formatWaktuSingkat(trx.waktu_input)}
-                        </span>
+                      {/* Middle: Status & Tracking */}
+                      <div className="flex w-full max-w-full flex-wrap items-center gap-1.5 min-w-0">
+                        <BayarBadge status={trx.status_bayar} compact />
+                        <KirimBadge status={trx.status_kirim} compact />
                         {!isBatal &&
                           trx.status_bayar === 'Lunas' &&
                           trx.status_kirim === 'Kirim' &&
@@ -1622,7 +1599,7 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
                       {/* Bottom: Row Actions */}
                       <div
                         onClick={(e) => e.stopPropagation()}
-                        className="flex flex-wrap items-center gap-2 pt-0.5"
+                        className="flex w-full max-w-full flex-wrap items-center gap-2 pt-0.5"
                       >
                         {!isBatal &&
                           trx.status_bayar === 'Lunas' &&
@@ -1662,14 +1639,6 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
                         >
                           <Edit3 className="h-3.5 w-3.5" />
                           Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDuplicate(trx)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 transition-colors min-h-[36px] whitespace-nowrap"
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                          Duplikat
                         </button>
                         <button
                           type="button"
@@ -1724,19 +1693,18 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
             </div>
 
             {/* Desktop Table Layout (lg and above) */}
-            <div className="hidden lg:block overflow-x-auto">
-              <table className="w-full text-left text-xs">
+            <div className="hidden lg:block w-full max-w-full min-w-0 overflow-x-clip">
+              <table className="w-full max-w-full table-fixed text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
-                    <th className="pl-3 pr-1.5 py-2.5 whitespace-nowrap">Waktu</th>
-                    <th className="px-2 py-2.5 whitespace-nowrap">Buyer IG</th>
-                    <th className="px-2 py-2.5">Nama Item</th>
-                    <th className="px-1.5 py-2.5 text-right whitespace-nowrap">Qty</th>
-                    <th className="px-2 py-2.5 text-right whitespace-nowrap">Harga</th>
-                    <th className="px-2 py-2.5 text-right whitespace-nowrap">Subtotal</th>
-                    <th className="px-2 py-2.5 whitespace-nowrap">Status</th>
-                    <th className="px-2 py-2.5 whitespace-nowrap">Ekspedisi &amp; Resi</th>
-                    <th className="border-l border-slate-100 pl-1.5 pr-3 py-2.5 text-right whitespace-nowrap">
+                    <th className="w-[15%] pl-3.5 pr-2 py-2.5">Buyer IG</th>
+                    <th className="w-[19%] px-2 py-2.5">Nama Item</th>
+                    <th className="w-[5%] px-1 py-2.5 text-right">Qty</th>
+                    <th className="w-[10%] px-1.5 py-2.5 text-right">Harga</th>
+                    <th className="w-[10%] px-1.5 py-2.5 text-right">Subtotal</th>
+                    <th className="w-[18%] px-2 py-2.5">Status</th>
+                    <th className="w-[14%] px-2 py-2.5 break-words">Ekspedisi &amp; Resi</th>
+                    <th className="w-[9%] border-l border-slate-100 pl-1.5 pr-3.5 py-2.5 text-right">
                       Aksi
                     </th>
                   </tr>
@@ -1755,67 +1723,64 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
                     if (isEditing) {
                       return (
                         <tr key={trx.id_trx} className="bg-blue-50">
-                          <td className="pl-3.5 pr-2.5 py-2 font-mono text-[11px] text-slate-500 whitespace-nowrap">
-                            {formatWaktuSingkat(trx.waktu_input)}
-                          </td>
-                          <td className="px-2.5 py-2">
+                          <td className="pl-3.5 pr-2 py-2 min-w-0">
                             <input
                               type="text"
                               value={editUsername}
                               onChange={(e) => setEditUsername(e.target.value)}
-                              className="w-28 rounded border border-blue-400 bg-white px-2 py-1 font-mono text-xs font-semibold"
+                              className="w-full min-w-0 rounded border border-blue-400 bg-white px-2 py-1 font-mono text-xs font-semibold"
                             />
                           </td>
-                          <td className="px-2.5 py-2">
+                          <td className="px-2 py-2 min-w-0">
                             <input
                               type="text"
                               value={editItem}
                               onChange={(e) => setEditItem(e.target.value)}
-                              className="w-full min-w-[160px] rounded border border-blue-400 bg-white px-2 py-1 text-xs"
+                              className="w-full min-w-0 rounded border border-blue-400 bg-white px-2 py-1 text-xs"
                             />
                           </td>
-                          <td className="px-2 py-2 text-right">
+                          <td className="px-1 py-2 text-right min-w-0">
                             <input
                               type="number"
                               min={1}
                               value={editQty}
                               onChange={(e) => setEditQty(e.target.value)}
-                              className="w-12 rounded border border-blue-400 bg-white px-1.5 py-1 text-right font-mono text-xs"
+                              className="w-full min-w-0 rounded border border-blue-400 bg-white px-1 py-1 text-right font-mono text-xs"
                             />
                           </td>
-                          <td className="px-2.5 py-2 text-right">
+                          <td className="px-1.5 py-2 text-right min-w-0">
                             <input
                               type="text"
                               inputMode="numeric"
                               value={editPrice}
                               onChange={(e) => setEditPrice(e.target.value.replace(/[^\d]/g, ''))}
-                              className="w-22 rounded border border-blue-400 bg-white px-2 py-1 text-right font-mono text-xs"
+                              className="w-full min-w-0 rounded border border-blue-400 bg-white px-1.5 py-1 text-right font-mono text-xs"
                             />
                           </td>
-                          <td className="px-2.5 py-2 text-right font-mono text-xs font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                          <td className="px-1.5 py-2 text-right font-mono text-[11px] font-bold text-slate-900 tabular-nums break-words">
                             {formatRupiah(
                               Math.max(1, parseInt(editQty, 10) || 1) * parseNumericInput(editPrice)
                             )}
                           </td>
-                          <td className="px-2.5 py-2 whitespace-nowrap">
-                            <span className="text-xs text-blue-700 font-medium">Mengedit...</span>
+                          <td className="px-2 py-2 min-w-0">
+                            <span className="text-[11px] text-blue-700 font-medium">Mengedit...</span>
                           </td>
-                          <td className="px-2 py-2 text-xs text-slate-500 max-w-[165px]">
+                          <td className="px-2 py-2 text-xs text-slate-500 min-w-0">
                             {trx.ekspedisi?.trim() && trx.resi?.trim() ? (
-                              <div className="flex flex-col items-start gap-1">
-                                <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 whitespace-nowrap">
+                              <div className="flex flex-col items-start gap-1 min-w-0">
+                                <span className="max-w-full rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 break-words">
                                   {trx.ekspedisi}
                                 </span>
-                                <span className="font-mono text-[11px] font-bold text-slate-700 whitespace-nowrap">
+                                <span className="max-w-full font-mono text-[11px] font-bold text-slate-700 break-all">
                                   {trx.resi}
                                 </span>
                               </div>
                             ) : (
-                              <span className="font-mono whitespace-nowrap">{trx.resi || '-'}</span>
+                              <span className="font-mono break-all">{trx.resi || '-'}</span>
                             )}
                           </td>
-                          <td className="bg-blue-50 border-l border-blue-100 pl-2.5 pr-3.5 py-2 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1">
+                          <td className="bg-blue-50 border-l border-blue-100 pl-1.5 pr-3 py-2 text-right min-w-0">
+                            <div className="flex flex-wrap justify-end items-center gap-1">
                               <button
                                 type="button"
                                 onClick={() => saveInlineEdit(trx)}
@@ -1845,23 +1810,16 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
                           isBatal ? 'bg-slate-50' : 'bg-white hover:bg-slate-50'
                         }`}
                       >
-                        <td
-                          className={`pl-3 pr-1.5 py-2.5 font-mono text-[11px] tabular-nums whitespace-nowrap ${
-                            isBatal ? 'text-slate-400' : 'text-slate-500'
-                          }`}
-                        >
-                          {formatWaktuSingkat(trx.waktu_input)}
-                        </td>
-                        <td className="px-2 py-2.5 font-mono text-xs font-bold whitespace-nowrap">
-                          <div className="flex items-center gap-1">
+                        <td className="pl-3.5 pr-2 py-2.5 font-mono text-xs font-bold align-middle min-w-0">
+                          <div className="flex flex-wrap items-center gap-1 min-w-0">
                             <span
-                              className={
+                              className={`break-all ${
                                 blockedSet.has(trx.username_ig)
                                   ? 'line-through text-rose-600'
                                   : isBatal
                                   ? 'text-slate-400'
                                   : 'text-slate-900'
-                              }
+                              }`}
                             >
                               @{trx.username_ig}
                             </span>
@@ -1871,83 +1829,83 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
                           </div>
                         </td>
                         <td
-                          className={`px-2 py-2.5 min-w-[130px] max-w-[190px] font-medium ${
+                          className={`px-2 py-2.5 font-medium align-middle min-w-0 ${
                             isBatal ? 'line-through text-slate-400' : 'text-slate-800'
                           }`}
                         >
-                          <div>{trx.nama_item}</div>
+                          <div className="break-words">{trx.nama_item}</div>
                           {isAllSales && (
-                            <p className="mt-0.5 text-[10px] font-semibold text-blue-700 truncate">
+                            <p className="mt-0.5 text-[10px] font-semibold text-blue-700 break-words">
                               {saleNameMap.get(trx.id_sale) || trx.id_sale}
                             </p>
                           )}
                         </td>
                         <td
-                          className={`px-1.5 py-2.5 text-right font-mono text-xs font-semibold tabular-nums ${
+                          className={`px-1 py-2.5 text-right font-mono text-xs font-semibold tabular-nums align-middle ${
                             isBatal ? 'text-slate-400' : 'text-slate-700'
                           }`}
                         >
                           {trx.qty}
                         </td>
                         <td
-                          className={`px-2 py-2.5 text-right font-mono text-xs tabular-nums whitespace-nowrap ${
+                          className={`px-1.5 py-2.5 text-right font-mono text-[11px] tabular-nums align-middle break-words ${
                             isBatal ? 'text-slate-400' : 'text-slate-600'
                           }`}
                         >
                           {formatRupiah(trx.harga_satuan)}
                         </td>
                         <td
-                          className={`px-2 py-2.5 text-right font-mono text-xs font-bold tabular-nums whitespace-nowrap ${
+                          className={`px-1.5 py-2.5 text-right font-mono text-[11px] font-bold tabular-nums align-middle break-words ${
                             isBatal ? 'line-through text-slate-400' : 'text-slate-900'
                           }`}
                         >
                           {formatRupiah(trx.subtotal)}
                         </td>
-                        <td className="px-2 py-2.5">
-                          <div className="flex flex-wrap items-center gap-1">
-                            <BayarBadge status={trx.status_bayar} />
-                            <KirimBadge status={trx.status_kirim} />
+                        <td className="px-2 py-2.5 align-middle min-w-0 overflow-hidden">
+                          <div className="flex w-full max-w-full min-w-0 flex-col items-start gap-1">
+                            <BayarBadge status={trx.status_bayar} compact />
+                            <KirimBadge status={trx.status_kirim} compact />
                           </div>
                           {trx.status_kirim === 'Kirim' &&
                             shippedSaleName &&
                             trx.id_sale_dikirim !== trx.id_sale && (
-                              <p className="mt-1 text-[11px] text-blue-700">
+                              <p className="mt-1 text-[11px] text-blue-700 break-words">
                                 Gabung dikirim di: {shippedSaleName}
                               </p>
                             )}
                         </td>
-                        <td className="px-2 py-2.5 max-w-[165px]">
+                        <td className="px-2 py-2.5 align-middle min-w-0 overflow-hidden">
                           {isBatal ? (
                             <span className="text-xs text-slate-300">-</span>
                           ) : trx.status_bayar !== 'Lunas' ? (
                             <span
-                              className="text-[11px] text-slate-400 whitespace-nowrap"
+                              className="block text-[11px] text-slate-400 leading-tight"
                               title="Ekspedisi & resi aktif setelah pembayaran Lunas dan status kirim Kirim"
                             >
                               Menunggu lunas
                             </span>
                           ) : trx.status_kirim !== 'Kirim' ? (
                             <span
-                              className="text-[11px] text-slate-400 whitespace-nowrap"
+                              className="block text-[11px] text-slate-400 leading-tight"
                               title="Barang masih berstatus Parkir / belum dikirim."
                             >
                               Menunggu dikirim
                             </span>
                           ) : trx.resi ? (
-                            <div className="flex flex-col items-start gap-1">
+                            <div className="flex flex-col items-start gap-1 min-w-0">
                               {trx.ekspedisi?.trim() && (
-                                <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 whitespace-nowrap">
+                                <span className="max-w-full rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 break-words">
                                   {trx.ekspedisi}
                                 </span>
                               )}
-                              <div className="inline-flex items-center gap-1 whitespace-nowrap">
-                                <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-800">
+                              <div className="flex flex-wrap items-center gap-1 min-w-0 max-w-full">
+                                <span className="max-w-full rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-800 break-all">
                                   {trx.resi}
                                 </span>
                                 <button
                                   type="button"
                                   onClick={() => void handleCopyResi(trx)}
-                                  className="rounded p-1 text-slate-500 hover:bg-blue-50 hover:text-blue-700 transition-colors"
+                                  className="rounded p-1 text-slate-500 hover:bg-blue-50 hover:text-blue-700 transition-colors shrink-0"
                                   title="Salin nomor resi ke clipboard"
                                 >
                                   {copiedResiId === trx.id_trx ? (
@@ -1962,7 +1920,7 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
                             <button
                               type="button"
                               onClick={onOpenPengiriman}
-                              className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 transition-colors whitespace-nowrap"
+                              className="inline-flex max-w-full items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 transition-colors text-left leading-tight"
                               title="Kelola ekspedisi & nomor resi di menu Pengiriman & Resi"
                             >
                               Input Resi →
@@ -1970,11 +1928,11 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
                           )}
                         </td>
                         <td
-                          className={`border-l border-slate-100 pl-1.5 pr-3 py-2.5 text-right whitespace-nowrap transition-colors ${
+                          className={`border-l border-slate-100 pl-1.5 pr-3 py-2.5 text-right align-middle min-w-0 transition-colors ${
                             isBatal ? 'bg-slate-50' : 'bg-white group-hover:bg-slate-50'
                           }`}
                         >
-                          <div className="inline-flex items-center gap-0.5">
+                          <div className="flex flex-wrap justify-end items-center gap-0.5">
                             <button
                               type="button"
                               onClick={() => startInlineEdit(trx)}
@@ -1982,14 +1940,6 @@ export const RekapSaleView: React.FC<RekapSaleViewProps> = ({
                               title="Edit cepat"
                             >
                               <Edit3 className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDuplicate(trx)}
-                              className="rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors"
-                              title="Duplikat baris"
-                            >
-                              <Copy className="h-3.5 w-3.5" />
                             </button>
                             <button
                               type="button"

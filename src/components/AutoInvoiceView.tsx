@@ -453,7 +453,7 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
   }, [buyerGroups, db.invoice_actions]);
 
   return (
-    <div className="space-y-4 min-w-0 overflow-x-clip">
+    <div className="space-y-4 w-full max-w-full min-w-0 overflow-x-clip">
       {/* Top Sale Selector */}
       <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
@@ -522,7 +522,7 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
           )}
         </div>
       ) : (
-        <div className="rounded-xl border border-slate-200 bg-white overflow-x-clip">
+        <div className="w-full max-w-full min-w-0 rounded-xl border border-slate-200 bg-white overflow-x-clip">
           {/* Search & Summary Bar */}
           <div className="flex flex-col gap-2.5 border-b border-slate-100 p-3.5 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative w-full sm:w-72">
@@ -748,34 +748,39 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
 
                       {/* Parked Items Info Box */}
                       {(g.parkedItems.length > 0 || saldoOngkir > 0) && (
-                        <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3.5 sm:p-4">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 text-amber-900 min-w-0">
-                              <Package className="h-4 w-4 shrink-0 text-amber-700" />
-                              <span className="text-xs font-bold">
+                        <div className="w-full max-w-full min-w-0 rounded-lg border border-amber-200 bg-amber-50/70 p-3.5 sm:p-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                            <div className="flex items-start sm:items-center gap-2 text-amber-900 min-w-0">
+                              <Package className="mt-0.5 sm:mt-0 h-4 w-4 shrink-0 text-amber-700" />
+                              <span className="text-xs font-bold break-words min-w-0">
                                 Daftar Barang Terparkir Sebelumnya ({g.parkedItems.length} item · Sudah
                                 Lunas)
                               </span>
                             </div>
                             {saldoOngkir > 0 && (
-                              <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-xs font-semibold text-emerald-800">
+                              <span className="max-w-full rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-xs font-semibold text-emerald-800 break-words">
                                 Ongkir Sudah Dibayar ({formatRupiah(saldoOngkir)})
                               </span>
                             )}
                           </div>
                           {g.parkedItems.length > 0 && (
-                            <ul className="mt-2.5 space-y-1 text-xs text-amber-950">
+                            <ul className="mt-2.5 space-y-2 lg:space-y-1 text-xs text-amber-950 w-full max-w-full min-w-0">
                               {g.parkedItems.map((p) => (
-                                <li key={p.id_trx} className="flex items-center justify-between gap-2">
-                                  <span className="min-w-0 break-words">
+                                <li
+                                  key={p.id_trx}
+                                  className="flex flex-col gap-0.5 lg:flex-row lg:items-center lg:justify-between lg:gap-2 w-full max-w-full min-w-0"
+                                >
+                                  <span className="block w-full max-w-full min-w-0 font-medium lg:font-normal lg:w-auto lg:flex-1 break-words">
                                     • {p.nama_item} ({p.qty}x)
                                   </span>
-                                  <span className="text-amber-700 shrink-0">{p.sale_name}</span>
+                                  <span className="block w-full max-w-full min-w-0 pl-2.5 lg:pl-0 text-[11px] lg:text-xs text-amber-700 break-words lg:w-auto lg:shrink-0">
+                                    {p.sale_name}
+                                  </span>
                                 </li>
                               ))}
                             </ul>
                           )}
-                          <p className="mt-2 text-[11px] text-amber-800">
+                          <p className="mt-2 text-[11px] text-amber-800 break-words">
                             Item parkir di atas tidak ditagih ulang di invoice ini dan akan tampil sebagai
                             daftar titipan siap gabung kirim.
                           </p>
@@ -1096,7 +1101,7 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
                 const isMobile = variant === 'mobile';
                 const baseBtn = isMobile
                   ? 'inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold transition-colors whitespace-nowrap min-h-[38px]'
-                  : 'inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap';
+                  : 'inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap';
 
                 return (
                   <div
@@ -1104,7 +1109,7 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
                     className={
                       isMobile
                         ? 'grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center'
-                        : 'inline-flex flex-wrap justify-end xl:flex-nowrap items-center gap-1.5'
+                        : 'flex w-full max-w-full flex-wrap justify-end items-center gap-1.5'
                     }
                   >
                     <button
@@ -1207,6 +1212,66 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
                 );
               };
 
+              const renderBillingSummary = (
+                g: (typeof buyerGroups)[number],
+                numericOngkir: number,
+                requiresShippingInput: boolean,
+                totalTagihan: number,
+                variant: 'mobile' | 'desktop'
+              ) => {
+                const isMobile = variant === 'mobile';
+                return (
+                  <div
+                    className={
+                      isMobile
+                        ? 'w-full min-[520px]:w-[228px] shrink-0 rounded-lg border border-slate-200/80 bg-slate-50/80 px-2.5 py-2 space-y-1 text-[11px]'
+                        : 'w-full max-w-full min-w-0 space-y-0.5 text-[11px] leading-snug'
+                    }
+                  >
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                      <span className="text-slate-500 whitespace-nowrap">Subtotal item:</span>
+                      <span className="font-mono font-semibold text-slate-700 tabular-nums whitespace-nowrap">
+                        {formatRupiah(g.subtotal)}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                      <span className="text-slate-500 whitespace-nowrap">Ongkir sesi ini:</span>
+                      {requiresShippingInput ? (
+                        <span
+                          className="font-mono font-semibold text-amber-700 tabular-nums text-right"
+                          title="Tarif ongkir belum diisi"
+                        >
+                          {formatRupiah(numericOngkir)}{' '}
+                          <span className="font-sans text-[10px] font-semibold whitespace-nowrap">
+                            (belum diisi)
+                          </span>
+                        </span>
+                      ) : (
+                        <span
+                          className={`font-mono font-semibold tabular-nums whitespace-nowrap ${
+                            g.isCodSession ? 'text-emerald-700' : 'text-slate-700'
+                          }`}
+                        >
+                          {formatRupiah(numericOngkir)}
+                        </span>
+                      )}
+                    </div>
+                    <div
+                      className={`flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 border-t pt-1 ${
+                        isMobile ? 'border-slate-200/80' : 'border-slate-100'
+                      }`}
+                    >
+                      <span className="font-semibold text-slate-800 whitespace-nowrap">
+                        Total tagihan:
+                      </span>
+                      <span className="font-mono text-xs font-bold text-blue-700 tabular-nums whitespace-nowrap">
+                        {formatRupiah(totalTagihan)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              };
+
               return (
                 <>
                   {/* Mobile Portrait & Landscape Stacked Layout (< lg) */}
@@ -1232,8 +1297,8 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
                             onClick={() => toggleExpand(g.sessionKey)}
                             className="p-3.5 sm:p-4 space-y-3 cursor-pointer"
                           >
-                            {/* Top: Buyer Identity & Total Tagihan */}
-                            <div className="flex items-start justify-between gap-2.5 min-w-0">
+                            {/* Top: Buyer Identity & 3-Line Billing Summary */}
+                            <div className="flex flex-col gap-2.5 min-[520px]:flex-row min-[520px]:items-start min-[520px]:justify-between min-w-0">
                               <div className="flex items-start gap-2.5 min-w-0 flex-1">
                                 <button
                                   type="button"
@@ -1256,36 +1321,32 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
                                   )}
                                 </button>
                                 <div className="min-w-0 flex-1">
-                                  <p className="font-mono text-xs sm:text-sm font-bold text-slate-900 break-all sm:break-normal sm:truncate">
+                                  <p className="font-mono text-xs sm:text-sm font-bold text-slate-900 break-words">
                                     @{g.username_ig}
                                   </p>
                                   {g.buyer?.nama_penerima && (
-                                    <p className="text-[11px] text-slate-500 truncate">
+                                    <p className="text-[11px] text-slate-500 break-words">
                                       {g.buyer.nama_penerima}
                                     </p>
                                   )}
                                   {isAllSales && (
-                                    <p className="text-[11px] font-semibold text-blue-700 truncate">
+                                    <p className="text-[11px] font-semibold text-blue-700 break-words">
                                       {g.sale.nama_sale}
                                     </p>
                                   )}
                                 </div>
                               </div>
 
-                              <div className="text-right shrink-0">
-                                <p className="font-mono text-xs sm:text-sm font-bold text-blue-700 tabular-nums">
-                                  {formatRupiah(totalTagihan)}
-                                </p>
-                                <p className="text-[11px] text-slate-500 tabular-nums">
-                                  <span className="font-semibold text-slate-700">
-                                    {g.items.length} baris
-                                  </span>{' '}
-                                  · {g.totalQty} pcs
-                                </p>
-                              </div>
+                              {renderBillingSummary(
+                                g,
+                                numericOngkir,
+                                requiresShippingInput,
+                                totalTagihan,
+                                'mobile'
+                              )}
                             </div>
 
-                            {/* Middle: Status Badges & Shipping Note */}
+                            {/* Middle: Status Badges */}
                             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                               {g.isCodSession && (
                                 <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 whitespace-nowrap">
@@ -1318,19 +1379,6 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
                                   +{g.parkedCount} parkir
                                 </span>
                               )}
-                              {requiresShippingInput ? (
-                                <span className="text-[11px] font-semibold text-amber-700 whitespace-nowrap">
-                                  · Ongkir belum diisi
-                                </span>
-                              ) : g.isCodSession ? (
-                                <span className="text-[11px] font-medium text-emerald-700 whitespace-nowrap">
-                                  · COD Rp 0
-                                </span>
-                              ) : (
-                                <span className="text-[11px] text-slate-500 whitespace-nowrap">
-                                  · Ongkir {formatRupiah(numericOngkir)}
-                                </span>
-                              )}
                             </div>
 
                             {/* Bottom: Action Buttons (Separate Row, Never Overlapping Buyer Info) */}
@@ -1350,14 +1398,14 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
                   </div>
 
                   {/* Desktop Table Layout (lg and above) */}
-                  <div className="hidden lg:block overflow-x-auto">
-                    <table className="w-full text-left text-xs">
+                  <div className="hidden lg:block w-full max-w-full min-w-0 overflow-x-clip">
+                    <table className="w-full max-w-full table-fixed text-left text-xs">
                       <thead>
                         <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
-                          <th className="pl-3.5 pr-2 py-2.5 whitespace-nowrap">Buyer</th>
-                          <th className="px-2.5 py-2.5 whitespace-nowrap">Status Invoice &amp; Metode</th>
-                          <th className="px-2.5 py-2.5 whitespace-nowrap">Item &amp; Total Tagihan</th>
-                          <th className="border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right whitespace-nowrap">
+                          <th className="w-[21%] pl-3.5 pr-2 py-2.5">Buyer</th>
+                          <th className="w-[26%] px-2.5 py-2.5">Rincian Tagihan</th>
+                          <th className="w-[22%] px-2.5 py-2.5">Status Invoice &amp; Metode</th>
+                          <th className="w-[31%] border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right">
                             Aksi
                           </th>
                         </tr>
@@ -1382,8 +1430,8 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
                                 }`}
                               >
                                 {/* Buyer */}
-                                <td className="pl-3.5 pr-2 py-2.5 align-middle">
-                                  <div className="flex items-center gap-2 min-w-[165px]">
+                                <td className="pl-3.5 pr-2 py-2.5 align-middle min-w-0">
+                                  <div className="flex items-start gap-2 min-w-0 w-full">
                                     <button
                                       type="button"
                                       onClick={(e) => {
@@ -1396,7 +1444,7 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
                                           ? `Tutup detail invoice @${g.username_ig}`
                                           : `Buka detail invoice @${g.username_ig}`
                                       }
-                                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
+                                      className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
                                     >
                                       {isExpanded ? (
                                         <ChevronDown className="h-3.5 w-3.5" />
@@ -1404,17 +1452,17 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
                                         <ChevronRight className="h-3.5 w-3.5" />
                                       )}
                                     </button>
-                                    <div className="min-w-0">
-                                      <p className="font-mono text-xs font-bold text-slate-900 truncate">
+                                    <div className="min-w-0 flex-1">
+                                      <p className="font-mono text-xs font-bold text-slate-900 break-all">
                                         @{g.username_ig}
                                       </p>
                                       {g.buyer?.nama_penerima && (
-                                        <p className="text-[11px] text-slate-500 truncate max-w-[175px]">
+                                        <p className="text-[11px] text-slate-500 break-words">
                                           {g.buyer.nama_penerima}
                                         </p>
                                       )}
                                       {isAllSales && (
-                                        <p className="text-[11px] font-semibold text-blue-700 truncate max-w-[185px]">
+                                        <p className="text-[11px] font-semibold text-blue-700 break-words">
                                           {g.sale.nama_sale}
                                         </p>
                                       )}
@@ -1422,31 +1470,42 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
                                   </div>
                                 </td>
 
+                                {/* Rincian Tagihan (3 baris menyatu) */}
+                                <td className="px-2.5 py-2.5 align-middle min-w-0">
+                                  {renderBillingSummary(
+                                    g,
+                                    numericOngkir,
+                                    requiresShippingInput,
+                                    totalTagihan,
+                                    'desktop'
+                                  )}
+                                </td>
+
                                 {/* Status Invoice & COD */}
-                                <td className="px-2.5 py-2.5 align-middle">
-                                  <div className="flex flex-wrap items-center gap-1.5 min-w-[175px]">
+                                <td className="px-2.5 py-2.5 align-middle min-w-0">
+                                  <div className="flex flex-wrap items-center gap-1.5 min-w-0 w-full">
                                     {g.isCodSession && (
-                                      <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 whitespace-nowrap">
+                                      <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
                                         COD
                                       </span>
                                     )}
                                     {!hasAnyAction ? (
-                                      <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 whitespace-nowrap">
+                                      <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 leading-tight">
                                         <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                        Belum Cetak Invoice
+                                        <span>Belum Cetak Invoice</span>
                                       </span>
                                     ) : (
                                       <>
                                         {hasCopiedText && (
-                                          <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 whitespace-nowrap">
+                                          <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 leading-tight">
                                             <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                            Sudah Salin Teks
+                                            <span>Sudah Salin Teks</span>
                                           </span>
                                         )}
                                         {hasSavedImage && (
-                                          <span className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 whitespace-nowrap">
+                                          <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 leading-tight">
                                             <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                            Sudah Download Gambar
+                                            <span>Sudah Download Gambar</span>
                                           </span>
                                         )}
                                       </>
@@ -1459,36 +1518,10 @@ export const AutoInvoiceView: React.FC<AutoInvoiceViewProps> = ({
                                   </div>
                                 </td>
 
-                                {/* Item & Total Tagihan */}
-                                <td className="px-2.5 py-2.5 align-middle whitespace-nowrap">
-                                  <div className="flex flex-col">
-                                    <span className="font-mono text-xs font-bold text-blue-700 tabular-nums">
-                                      {formatRupiah(totalTagihan)}
-                                    </span>
-                                    <span className="text-[11px] text-slate-500 tabular-nums">
-                                      <span className="font-semibold text-slate-700">
-                                        {g.items.length} baris
-                                      </span>{' '}
-                                      · {g.totalQty} pcs
-                                      {requiresShippingInput ? (
-                                        <span className="ml-1.5 font-semibold text-amber-700">
-                                          · Ongkir belum diisi
-                                        </span>
-                                      ) : g.isCodSession ? (
-                                        <span className="ml-1.5 text-emerald-700">· COD Rp 0</span>
-                                      ) : (
-                                        <span className="ml-1.5">
-                                          · Ongkir {formatRupiah(numericOngkir)}
-                                        </span>
-                                      )}
-                                    </span>
-                                  </div>
-                                </td>
-
                                 {/* Direct Actions */}
                                 <td
                                   onClick={(e) => e.stopPropagation()}
-                                  className={`border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right align-middle transition-colors ${
+                                  className={`border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right align-middle min-w-0 transition-colors ${
                                     isExpanded ? 'bg-blue-50/40' : 'bg-white group-hover:bg-slate-50'
                                   }`}
                                 >

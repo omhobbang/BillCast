@@ -1412,7 +1412,7 @@ export default function App() {
           </div>
         </div>
 
-        <main className="flex-1 p-3.5 sm:p-5 lg:p-6 max-w-[1400px] w-full mx-auto pb-20 lg:pb-8">
+        <main className="flex-1 min-w-0 p-3.5 sm:p-5 lg:p-6 max-w-[1400px] w-full mx-auto pb-20 lg:pb-8">
           {currentTab === 'dashboard' && (
             <DashboardView
               db={db}

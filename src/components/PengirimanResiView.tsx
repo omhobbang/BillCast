@@ -483,7 +483,7 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
   };
 
   return (
-    <div className="space-y-4 min-w-0 overflow-x-clip">
+    <div className="space-y-4 w-full max-w-full min-w-0 overflow-x-clip">
       <datalist id="pengiriman-ekspedisi-list">
         {COURIER_PRESETS.map((c) => (
           <option key={c} value={c} />
@@ -491,7 +491,7 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
       </datalist>
 
       {/* Header, Filter & Smart Upload Resi PDF Action */}
-      <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3">
+      <div className="w-full max-w-full min-w-0 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
             <h2 className="text-base font-bold text-slate-900">Pengiriman &amp; Resi</h2>
@@ -502,7 +502,7 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
+          <div className="flex flex-wrap items-center gap-2 min-w-0 w-full lg:w-auto max-w-full">
             <select
               value={effectiveScopeFilter}
               onChange={(e) => {
@@ -513,7 +513,7 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                 }
               }}
               aria-label="Filter cakupan pengiriman"
-              className="w-full sm:w-auto max-w-full sm:max-w-[320px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 focus:border-blue-600 focus:outline-none"
+              className="w-full sm:w-auto max-w-full sm:max-w-[320px] min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 focus:border-blue-600 focus:outline-none"
             >
               <option value="ALL">
                 Semua Pengiriman ({allShipments.length} paket)
@@ -546,17 +546,17 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                   ? 'Semua paket pada cakupan filter saat ini sudah memiliki ekspedisi & resi (tidak ada yang menunggu input).'
                   : 'Unggah PDF resi dari ekspedisi & cocokkan otomatis ekspedisi + no. resi ke buyer yang masih menunggu resi'
               }
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:bg-slate-300 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:bg-slate-300 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
             >
-              <FileUp className="h-3.5 w-3.5" />
-              Smart Upload Resi PDF
+              <FileUp className="h-3.5 w-3.5 shrink-0" />
+              <span>Smart Upload Resi PDF</span>
             </button>
           </div>
         </div>
 
         {/* Status Tabs + Search */}
-        <div className="flex flex-col gap-2.5 border-t border-slate-100 pt-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
+        <div className="flex flex-col gap-2.5 border-t border-slate-100 pt-3 lg:flex-row lg:items-center lg:justify-between min-w-0">
+          <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1 w-full lg:w-auto max-w-full min-w-0">
             {(
               [
                 { id: 'all', label: `Semua (${counts.total})` },
@@ -655,7 +655,7 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
           </p>
         </div>
       ) : (
-        <div className="rounded-xl border border-slate-200 bg-white overflow-x-clip">
+        <div className="w-full max-w-full min-w-0 rounded-xl border border-slate-200 bg-white overflow-x-clip">
           {/* Expand/Collapse All Bar */}
           {(() => {
             const allVisibleExpanded =
@@ -720,16 +720,16 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
             ) => {
               const isMobile = variant === 'mobile';
               const baseBtn = isMobile
-                ? 'inline-flex flex-1 sm:flex-initial min-w-[110px] items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold transition-colors whitespace-nowrap min-h-[38px]'
-                : 'inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap';
+                ? 'inline-flex flex-1 sm:flex-initial min-w-[100px] max-w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold transition-colors text-center leading-tight min-h-[38px]'
+                : 'inline-flex max-w-full items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors text-center leading-tight';
 
               return (
                 <div
                   onClick={(e) => e.stopPropagation()}
                   className={
                     isMobile
-                      ? 'flex flex-wrap items-center gap-2'
-                      : 'inline-flex flex-wrap justify-end xl:flex-nowrap items-center gap-1.5'
+                      ? 'flex w-full max-w-full flex-wrap items-center gap-2'
+                      : 'flex w-full max-w-full flex-wrap justify-end items-center gap-1.5'
                   }
                 >
                   {group.hasCompleteTracking ? (
@@ -855,7 +855,7 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                 !group.buyer?.alamat_lengkap?.trim();
 
               return (
-                <div className="rounded-xl border border-slate-200 bg-white overflow-hidden min-w-0">
+                <div className="w-full max-w-full min-w-0 rounded-xl border border-slate-200 bg-white overflow-hidden">
                   {/* Expanded Detail Header (Full Address + Context) */}
                   <div className="flex flex-col gap-2.5 border-b border-slate-100 bg-slate-50/70 p-3.5 sm:flex-row sm:items-start sm:justify-between">
                     <div className="space-y-1 min-w-0">
@@ -950,10 +950,7 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                     {/* Left: Shipped Items Checklist */}
                     <div className="lg:col-span-6 space-y-2 min-w-0">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-500">
-                        <span>
-                          Rincian Barang Dikirim ({group.items.length} baris · {group.totalQty}{' '}
-                          pcs)
-                        </span>
+                        <span>Rincian Barang Dikirim</span>
                         <span className="font-mono font-bold text-slate-800 tabular-nums">
                           {formatRupiah(group.totalSubtotal)}
                         </span>
@@ -1212,25 +1209,25 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                               </span>
                             )}
 
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex w-full sm:w-auto max-w-full flex-wrap items-center gap-2">
                               {(group.isCod ||
                                 draft.ekspedisi.trim().toUpperCase() === 'COD') && (
                                 <button
                                   type="button"
                                   onClick={() => handleMarkCodDelivered(group)}
-                                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 transition-colors"
+                                  className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 transition-colors"
                                 >
-                                  <PackageCheck className="h-3.5 w-3.5" />
-                                  Tandai Sudah Dikirim
+                                  <PackageCheck className="h-3.5 w-3.5 shrink-0" />
+                                  <span>Tandai Sudah Dikirim</span>
                                 </button>
                               )}
                               <button
                                 type="button"
                                 onClick={() => handleSaveGroupTracking(group)}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-800 transition-colors"
+                                className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-800 transition-colors"
                               >
-                                <Check className="h-3.5 w-3.5" />
-                                Simpan Ekspedisi &amp; Resi
+                                <Check className="h-3.5 w-3.5 shrink-0" />
+                                <span>Simpan Ekspedisi &amp; Resi</span>
                               </button>
                             </div>
                           </div>
@@ -1254,7 +1251,7 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                     return (
                       <div
                         key={group.groupKey}
-                        className={`min-w-0 transition-colors ${
+                        className={`w-full max-w-full min-w-0 transition-colors ${
                           isExpanded ? 'bg-blue-50/30' : 'bg-white'
                         }`}
                       >
@@ -1262,7 +1259,7 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                           onClick={() => toggleExpandGroup(group.groupKey)}
                           className="p-3.5 sm:p-4 space-y-3 cursor-pointer"
                         >
-                          {/* Top: Buyer Identity & Package Totals */}
+                          {/* Top: Buyer Identity & Package Subtotal */}
                           <div className="flex items-start justify-between gap-2.5 min-w-0">
                             <div className="flex items-start gap-2.5 min-w-0 flex-1">
                               <button
@@ -1286,11 +1283,11 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                                 )}
                               </button>
                               <div className="min-w-0 flex-1">
-                                <p className="font-mono text-xs sm:text-sm font-extrabold text-slate-900 break-all sm:break-normal sm:truncate">
+                                <p className="font-mono text-xs sm:text-sm font-extrabold text-slate-900 break-words">
                                   @{group.username_ig}
                                 </p>
-                                <p className="text-[11px] text-slate-500 truncate">{buyerName}</p>
-                                <p className="text-[11px] font-medium text-blue-700 truncate">
+                                <p className="text-[11px] text-slate-500 break-words">{buyerName}</p>
+                                <p className="text-[11px] font-medium text-blue-700 break-words">
                                   {group.scopeLabel}
                                 </p>
                               </div>
@@ -1300,9 +1297,6 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                               <p className="font-mono text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
                                 {formatRupiah(group.totalSubtotal)}
                               </p>
-                              <p className="text-[11px] text-slate-500 tabular-nums">
-                                {group.items.length} baris · {group.totalQty} pcs
-                              </p>
                             </div>
                           </div>
 
@@ -1310,40 +1304,44 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                             {group.hasCompleteTracking ? (
                               <>
-                                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 whitespace-nowrap">
+                                <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 leading-tight">
                                   <CheckCircle2 className="h-3 w-3 shrink-0" />
-                                  {group.isCod || group.ekspedisi.trim().toUpperCase() === 'COD'
-                                    ? 'Sudah Dikirim (COD)'
-                                    : 'Resi Terisi'}
+                                  <span>
+                                    {group.isCod || group.ekspedisi.trim().toUpperCase() === 'COD'
+                                      ? 'Sudah Dikirim (COD)'
+                                      : 'Resi Terisi'}
+                                  </span>
                                 </span>
                                 {!group.isFullyInformed && (
-                                  <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 whitespace-nowrap">
+                                  <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 leading-tight">
                                     <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                    Belum Terinfo Resi
+                                    <span>Belum Terinfo Resi</span>
                                   </span>
                                 )}
                                 {group.chatCopied && (
-                                  <span className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700 whitespace-nowrap">
+                                  <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700 leading-tight">
                                     <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                    Sudah Salin Info Chat Buyer
+                                    <span>Sudah Salin Info Chat Buyer</span>
                                   </span>
                                 )}
                               </>
                             ) : (
-                              <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-900 whitespace-nowrap">
+                              <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-900 leading-tight">
                                 <Truck className="h-3 w-3 shrink-0" />
-                                {group.isCod ? 'COD · Belum Input Resi' : 'Menunggu Input Resi'}
+                                <span>
+                                  {group.isCod ? 'COD · Belum Input Resi' : 'Menunggu Input Resi'}
+                                </span>
                               </span>
                             )}
 
                             {group.isCod && (
-                              <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 whitespace-nowrap">
+                              <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
                                 COD
                               </span>
                             )}
 
                             {group.mergedParkedCount > 0 && (
-                              <span className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800 whitespace-nowrap">
+                              <span className="max-w-full rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800 leading-tight">
                                 +{group.mergedParkedCount} parkir ikut dikirim
                               </span>
                             )}
@@ -1354,21 +1352,21 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                                 {group.resi}
                               </span>
                             ) : group.hasPartialTracking ? (
-                              <span className="text-[11px] font-medium text-amber-700">
+                              <span className="text-[11px] font-medium text-amber-700 break-words">
                                 {group.ekspedisi ? `${group.ekspedisi} · ` : ''}
                                 {group.resi || 'Resi belum diisi'}
                               </span>
                             ) : null}
 
                             {group.buyer?.kecamatan_kota ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 min-w-0">
+                              <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 min-w-0 max-w-full">
                                 <MapPin className="h-3 w-3 shrink-0 text-slate-400" />
-                                <span className="truncate max-w-[200px]">
+                                <span className="break-words min-w-0">
                                   {group.buyer.kecamatan_kota}
                                 </span>
                               </span>
                             ) : (
-                              <span className="text-[11px] font-medium text-amber-700 whitespace-nowrap">
+                              <span className="text-[11px] font-medium text-amber-700">
                                 {group.buyer?.alamat_lengkap
                                   ? 'Kota belum diisi'
                                   : 'Alamat belum lengkap'}
@@ -1391,15 +1389,15 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                 </div>
 
                 {/* Desktop Table Layout (lg and above) */}
-                <div className="hidden lg:block overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                <div className="hidden lg:block w-full max-w-full min-w-0 overflow-x-clip">
+                  <table className="w-full max-w-full table-fixed text-left text-xs">
                     <thead>
                       <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
-                        <th className="pl-3.5 pr-2 py-2.5 whitespace-nowrap">Buyer &amp; Paket</th>
-                        <th className="px-2.5 py-2.5 whitespace-nowrap">Tujuan / COD</th>
-                        <th className="px-2.5 py-2.5 whitespace-nowrap">Ekspedisi &amp; No. Resi</th>
-                        <th className="px-2.5 py-2.5 whitespace-nowrap">Status Kirim</th>
-                        <th className="border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right whitespace-nowrap">
+                        <th className="w-[22%] pl-3.5 pr-2 py-2.5">Buyer &amp; Paket</th>
+                        <th className="w-[16%] px-2.5 py-2.5">Tujuan / COD</th>
+                        <th className="w-[19%] px-2.5 py-2.5">Ekspedisi &amp; No. Resi</th>
+                        <th className="w-[19%] px-2.5 py-2.5">Status Kirim</th>
+                        <th className="w-[24%] border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right">
                           Aksi
                         </th>
                       </tr>
@@ -1419,8 +1417,8 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                               }`}
                             >
                               {/* Buyer & Paket */}
-                              <td className="pl-3.5 pr-2 py-2.5 align-middle">
-                                <div className="flex items-center gap-2 min-w-[195px]">
+                              <td className="pl-3.5 pr-2 py-2.5 align-middle min-w-0">
+                                <div className="flex items-start gap-2 min-w-0 w-full">
                                   <button
                                     type="button"
                                     onClick={(e) => {
@@ -1433,7 +1431,7 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                                         ? `Tutup detail paket @${group.username_ig}`
                                         : `Buka detail paket @${group.username_ig}`
                                     }
-                                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
+                                    className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
                                   >
                                     {isExpanded ? (
                                       <ChevronDown className="h-3.5 w-3.5" />
@@ -1441,25 +1439,20 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                                       <ChevronRight className="h-3.5 w-3.5" />
                                     )}
                                   </button>
-                                  <div className="min-w-0">
-                                    <div className="flex items-center gap-1.5">
-                                      <span className="font-mono text-xs font-extrabold text-slate-900 truncate">
-                                        @{group.username_ig}
-                                      </span>
-                                      <span className="text-[11px] text-slate-500 truncate max-w-[125px]">
-                                        · {buyerName}
-                                      </span>
-                                    </div>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="font-mono text-xs font-extrabold text-slate-900 break-all">
+                                      @{group.username_ig}
+                                    </p>
+                                    <p className="text-[11px] text-slate-500 break-words">
+                                      {buyerName}
+                                    </p>
                                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                                      <span className="font-medium text-slate-600 truncate max-w-[175px]">
+                                      <span className="font-medium text-blue-700 break-words">
                                         {group.scopeLabel}
                                       </span>
-                                      <span>
-                                        · {group.items.length} baris · {group.totalQty} pcs
-                                      </span>
                                       {group.mergedParkedCount > 0 && (
-                                        <span className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.2 text-[10px] font-semibold text-blue-800 whitespace-nowrap">
-                                          +{group.mergedParkedCount} item parkir lama ikut dikirim
+                                        <span className="max-w-full rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800 leading-tight">
+                                          +{group.mergedParkedCount} parkir ikut dikirim
                                         </span>
                                       )}
                                     </div>
@@ -1468,18 +1461,20 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                               </td>
 
                               {/* Tujuan / COD */}
-                              <td className="px-2.5 py-2.5 align-middle max-w-[180px]">
-                                <div className="space-y-1">
+                              <td className="px-2.5 py-2.5 align-middle min-w-0">
+                                <div className="space-y-1 min-w-0 w-full">
                                   {group.buyer?.kecamatan_kota ? (
                                     <span
-                                      className="inline-flex items-center gap-1 text-xs text-slate-700 truncate max-w-full"
+                                      className="inline-flex items-start gap-1 text-xs text-slate-700 min-w-0 max-w-full"
                                       title={group.buyer.kecamatan_kota}
                                     >
-                                      <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                                      <span className="truncate">{group.buyer.kecamatan_kota}</span>
+                                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                                      <span className="min-w-0 break-words">
+                                        {group.buyer.kecamatan_kota}
+                                      </span>
                                     </span>
                                   ) : (
-                                    <span className="text-[11px] font-medium text-amber-700 whitespace-nowrap">
+                                    <span className="block text-[11px] font-medium text-amber-700 break-words">
                                       {group.buyer?.alamat_lengkap
                                         ? 'Kota belum diisi'
                                         : 'Alamat belum lengkap'}
@@ -1487,7 +1482,7 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                                   )}
                                   {group.isCod && (
                                     <div>
-                                      <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 whitespace-nowrap">
+                                      <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
                                         COD
                                       </span>
                                     </div>
@@ -1496,35 +1491,35 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                               </td>
 
                               {/* Ekspedisi & No. Resi */}
-                              <td className="px-2.5 py-2.5 align-middle whitespace-nowrap">
+                              <td className="px-2.5 py-2.5 align-middle min-w-0">
                                 {group.hasCompleteTracking ? (
-                                  <div className="flex flex-wrap items-center gap-1.5">
+                                  <div className="flex flex-wrap items-center gap-1.5 min-w-0 w-full">
                                     {group.ekspedisi.trim() && (
-                                      <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                                      <span className="max-w-full rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 break-words">
                                         {group.ekspedisi}
                                       </span>
                                     )}
-                                    <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-900">
+                                    <span className="max-w-full rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-900 break-all">
                                       {group.resi}
                                     </span>
                                   </div>
                                 ) : group.hasPartialTracking ? (
-                                  <div className="flex flex-wrap items-center gap-1.5">
+                                  <div className="flex flex-wrap items-center gap-1.5 min-w-0 w-full">
                                     {group.ekspedisi && (
-                                      <span className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                                      <span className="max-w-full rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 break-words">
                                         {group.ekspedisi}
                                       </span>
                                     )}
-                                    <span className="text-[11px] font-medium text-amber-700">
+                                    <span className="text-[11px] font-medium text-amber-700 break-words">
                                       {group.resi || 'Resi belum diisi'}
                                     </span>
                                   </div>
                                 ) : group.isCod ? (
-                                  <div className="flex items-center gap-1.5">
+                                  <div className="flex flex-wrap items-center gap-1.5 min-w-0 w-full">
                                     <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
                                       COD
                                     </span>
-                                    <span className="text-[11px] text-amber-700 font-medium">
+                                    <span className="text-[11px] text-amber-700 font-medium break-words">
                                       Belum serah terima
                                     </span>
                                   </div>
@@ -1534,35 +1529,46 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                               </td>
 
                               {/* Status Kirim */}
-                              <td className="px-2.5 py-2.5 align-middle whitespace-nowrap">
-                                <div className="flex flex-col items-start gap-1">
+                              <td className="px-2.5 py-2.5 align-middle min-w-0">
+                                <div className="flex flex-col items-start gap-1 min-w-0 w-full">
                                   {group.hasCompleteTracking ? (
                                     <>
-                                      <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                                      <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 leading-tight">
                                         <CheckCircle2 className="h-3 w-3 shrink-0" />
-                                        {group.isCod || group.ekspedisi.trim().toUpperCase() === 'COD'
-                                          ? 'Sudah Dikirim (COD)'
-                                          : 'Resi Terisi'}
+                                        <span>
+                                          {group.isCod ||
+                                          group.ekspedisi.trim().toUpperCase() === 'COD'
+                                            ? 'Sudah Dikirim (COD)'
+                                            : 'Resi Terisi'}
+                                        </span>
                                       </span>
                                       {!group.isFullyInformed && (
-                                        <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
-                                          <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                          Belum Terinfo Resi
+                                        <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 leading-tight">
+                                          <AlertCircle
+                                            className="h-3 w-3 shrink-0"
+                                            aria-hidden="true"
+                                          />
+                                          <span>Belum Terinfo Resi</span>
                                         </span>
                                       )}
                                       {group.chatCopied && (
-                                        <span className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
-                                          <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                          Sudah Salin Info Chat Buyer
+                                        <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700 leading-tight">
+                                          <CheckCircle2
+                                            className="h-3 w-3 shrink-0"
+                                            aria-hidden="true"
+                                          />
+                                          <span>Sudah Salin Info Chat Buyer</span>
                                         </span>
                                       )}
                                     </>
                                   ) : (
-                                    <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                                    <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-900 leading-tight">
                                       <Truck className="h-3 w-3 shrink-0" />
-                                      {group.isCod
-                                        ? 'COD · Belum Input Resi'
-                                        : 'Menunggu Input Resi'}
+                                      <span>
+                                        {group.isCod
+                                          ? 'COD · Belum Input Resi'
+                                          : 'Menunggu Input Resi'}
+                                      </span>
                                     </span>
                                   )}
                                 </div>
@@ -1571,7 +1577,7 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                               {/* Row Actions */}
                               <td
                                 onClick={(e) => e.stopPropagation()}
-                                className={`border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right align-middle transition-colors ${
+                                className={`border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right align-middle min-w-0 transition-colors ${
                                   isExpanded ? 'bg-blue-50/40' : 'bg-white group-hover:bg-slate-50'
                                 }`}
                               >

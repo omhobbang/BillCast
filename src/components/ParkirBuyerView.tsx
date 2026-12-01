@@ -246,38 +246,38 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 w-full max-w-full min-w-0 overflow-x-clip">
       {/* Sub-Tabs & Search */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 xl:flex-row xl:items-center xl:justify-between">
-        <div className="inline-flex rounded-lg bg-slate-100 p-1 self-start shrink-0">
+      <div className="w-full max-w-full min-w-0 flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1 w-full sm:w-auto max-w-full min-w-0 self-start">
           <button
             type="button"
             onClick={() => setActiveTab('parkir')}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+            className={`inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-md px-2.5 sm:px-3 py-1.5 text-xs font-semibold transition-colors text-center leading-tight ${
               activeTab === 'parkir'
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Package className="h-3.5 w-3.5" />
-            Barang Parkir ({allParkedGroups.length} Buyer)
+            <Package className="h-3.5 w-3.5 shrink-0" />
+            <span>Barang Parkir ({allParkedGroups.length} Buyer)</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('buyer')}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+            className={`inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-md px-2.5 sm:px-3 py-1.5 text-xs font-semibold transition-colors text-center leading-tight ${
               activeTab === 'buyer'
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <User className="h-3.5 w-3.5" />
-            Database Buyer ({db.database_buyer.length})
+            <User className="h-3.5 w-3.5 shrink-0" />
+            <span>Database Buyer ({db.database_buyer.length})</span>
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <div className="relative flex-1 min-w-[200px] sm:w-56 sm:flex-none">
+        <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto max-w-full min-w-0">
+          <div className="relative flex-1 min-w-0 w-full sm:w-64 sm:flex-none">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
@@ -305,7 +305,7 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
 
           {activeTab === 'buyer' && (
             <>
-              <div className="inline-flex rounded-lg bg-slate-100 p-1">
+              <div className="inline-flex flex-wrap rounded-lg bg-slate-100 p-1 max-w-full">
                 {(['all', 'Aktif', 'Blokir'] as const).map((st) => (
                   <button
                     key={st}
@@ -340,18 +340,18 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
 
       {/* TAB 1: BARANG PARKIR */}
       {activeTab === 'parkir' && (
-        <div className="space-y-4">
+        <div className="space-y-4 w-full max-w-full min-w-0">
           {parkedGroups.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 bg-white p-10 text-center">
+            <div className="w-full max-w-full min-w-0 rounded-xl border border-slate-200 bg-white p-6 sm:p-10 text-center">
               {allParkedGroups.length > 0 ? (
                 <>
                   <Search className="mx-auto h-9 w-9 text-slate-300" />
                   <p className="mt-3 text-base font-bold text-slate-800">
                     Tidak ada barang parkir atau buyer yang cocok
                   </p>
-                  <p className="mt-1 text-sm text-slate-500">
+                  <p className="mt-1 text-sm text-slate-500 break-words">
                     Kata kunci{' '}
-                    <span className="font-mono font-semibold text-slate-700">
+                    <span className="font-mono font-semibold text-slate-700 break-all">
                       &quot;{searchQuery.trim()}&quot;
                     </span>{' '}
                     tidak ditemukan pada {allParkedGroups.length} buyer barang parkir.
@@ -379,17 +379,175 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
               )}
             </div>
           ) : (
-            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+            <div className="w-full max-w-full min-w-0 rounded-xl border border-slate-200 bg-white overflow-hidden">
+              {/* Mobile & Tablet Card/List Layout (< lg) */}
+              <div className="lg:hidden divide-y divide-slate-100 w-full max-w-full min-w-0">
+                {parkedGroups.map((group) => {
+                  const isExpanded = Boolean(expandedParkedUsers[group.username_ig]);
+                  return (
+                    <div
+                      key={group.username_ig}
+                      className={`w-full max-w-full min-w-0 transition-colors ${
+                        isExpanded ? 'bg-blue-50/30' : 'bg-white'
+                      }`}
+                    >
+                      <div
+                        onClick={() => toggleExpandParked(group.username_ig)}
+                        className="p-3.5 sm:p-4 space-y-2.5 cursor-pointer"
+                      >
+                        {/* Top: Buyer identity & Total Nilai */}
+                        <div className="flex flex-wrap items-start justify-between gap-2.5 min-w-0">
+                          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleExpandParked(group.username_ig);
+                              }}
+                              aria-expanded={isExpanded}
+                              aria-label={
+                                isExpanded
+                                  ? `Tutup rincian barang @${group.username_ig}`
+                                  : `Lihat rincian barang @${group.username_ig}`
+                              }
+                              className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
+                            >
+                              {isExpanded ? (
+                                <ChevronDown className="h-4 w-4" />
+                              ) : (
+                                <ChevronRight className="h-4 w-4" />
+                              )}
+                            </button>
+                            <div className="min-w-0 flex-1">
+                              <p className="font-mono text-xs sm:text-sm font-extrabold text-slate-900 break-all">
+                                @{group.username_ig}
+                              </p>
+                              {group.buyer?.nama_penerima && (
+                                <p className="text-[11px] text-slate-500 break-words">
+                                  {group.buyer.nama_penerima}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="text-right shrink-0">
+                            <p className="font-mono text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
+                              {formatRupiah(group.totalNilai)}
+                            </p>
+                            <p className="text-[11px] text-slate-500 tabular-nums">
+                              <span className="font-semibold text-slate-700">
+                                {group.items.length} baris
+                              </span>{' '}
+                              · <span className="font-mono font-semibold">{group.totalQty} pcs</span>
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Middle: Saldo Ongkir & Lokasi Tujuan */}
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs min-w-0">
+                          <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px]">
+                            <span className="text-slate-500">Saldo Ongkir:</span>
+                            <span
+                              className={`font-mono font-bold tabular-nums ${
+                                group.saldoOngkir > 0 ? 'text-emerald-700' : 'text-slate-500'
+                              }`}
+                            >
+                              {formatRupiah(group.saldoOngkir)}
+                            </span>
+                          </span>
+
+                          {group.buyer?.kecamatan_kota ? (
+                            <span
+                              className="inline-flex items-center gap-1 text-[11px] text-slate-600 min-w-0 max-w-full"
+                              title={group.buyer.kecamatan_kota}
+                            >
+                              <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                              <span className="break-words min-w-0">
+                                {group.buyer.kecamatan_kota}
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="text-[11px] font-medium text-amber-700">
+                              Alamat belum diisi
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Bottom: Action */}
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="flex w-full max-w-full flex-wrap items-center gap-2 pt-0.5"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setShipTargetUser(group.username_ig)}
+                            className="inline-flex w-full sm:w-auto max-w-full items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 transition-colors text-center leading-tight min-h-[38px]"
+                          >
+                            <Truck className="h-3.5 w-3.5 shrink-0" />
+                            <span>Proses Kirim Sekarang</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {isExpanded && (
+                        <div className="border-t border-slate-100 bg-slate-50/80 p-3 sm:p-4">
+                          <div className="w-full max-w-full min-w-0 rounded-lg border border-slate-200 bg-white overflow-hidden">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-3 py-1.5 text-[11px] font-semibold text-slate-500">
+                              <span className="break-words min-w-0">
+                                Rincian Barang Parkir @{group.username_ig} ({group.items.length}{' '}
+                                baris · {group.totalQty} pcs)
+                              </span>
+                              <span className="shrink-0">Qty &amp; Subtotal</span>
+                            </div>
+                            <ul className="divide-y divide-slate-100">
+                              {group.items.map((item, idx) => {
+                                const originSale =
+                                  saleLookup.get(item.id_sale)?.nama_sale || item.id_sale;
+                                return (
+                                  <li
+                                    key={item.id_trx}
+                                    className="flex items-start justify-between gap-3 px-3 py-2 text-xs min-w-0"
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <p className="font-semibold text-slate-800 break-words">
+                                        {idx + 1}. {item.nama_item}
+                                      </p>
+                                      <p className="text-[11px] text-slate-500 break-words">
+                                        {originSale}
+                                      </p>
+                                    </div>
+                                    <div className="text-right shrink-0 font-mono tabular-nums">
+                                      <span className="font-semibold text-slate-700">
+                                        {item.qty}x
+                                      </span>
+                                      <span className="mx-1.5 text-slate-300">·</span>
+                                      <span className="font-bold text-slate-900">
+                                        {formatRupiah(item.subtotal)}
+                                      </span>
+                                    </div>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Table Layout (lg and above) */}
+              <div className="hidden lg:block w-full max-w-full min-w-0 overflow-x-clip">
+                <table className="w-full max-w-full table-fixed text-left text-xs">
                   <thead>
                     <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
-                      <th className="pl-3.5 pr-2 py-2.5 whitespace-nowrap">Buyer</th>
-                      <th className="px-2.5 py-2.5 whitespace-nowrap">Jumlah Item</th>
-                      <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Total Nilai</th>
-                      <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Saldo Ongkir</th>
-                      <th className="px-2.5 py-2.5 whitespace-nowrap">Kota / Lokasi Tujuan</th>
-                      <th className="sticky right-0 z-10 bg-slate-50 border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)]">
+                      <th className="w-[22%] pl-3.5 pr-2 py-2.5">Buyer</th>
+                      <th className="w-[13%] px-2 py-2.5">Jumlah Item</th>
+                      <th className="w-[13%] px-2 py-2.5 text-right">Total Nilai</th>
+                      <th className="w-[13%] px-2 py-2.5 text-right">Saldo Ongkir</th>
+                      <th className="w-[19%] px-2 py-2.5">Kota / Lokasi Tujuan</th>
+                      <th className="w-[20%] border-l border-slate-100 pl-2 pr-3.5 py-2.5 text-right">
                         Aksi
                       </th>
                     </tr>
@@ -405,8 +563,8 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
                               isExpanded ? 'bg-blue-50/40' : 'bg-white hover:bg-slate-50'
                             }`}
                           >
-                            <td className="pl-3.5 pr-2 py-2.5 align-middle">
-                              <div className="flex items-center gap-2 min-w-[155px]">
+                            <td className="pl-3.5 pr-2 py-2.5 align-middle min-w-0">
+                              <div className="flex items-start gap-2 min-w-0 w-full">
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -419,7 +577,7 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
                                       ? `Tutup rincian barang @${group.username_ig}`
                                       : `Lihat rincian barang @${group.username_ig}`
                                   }
-                                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
+                                  className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
                                 >
                                   {isExpanded ? (
                                     <ChevronDown className="h-3.5 w-3.5" />
@@ -427,12 +585,12 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
                                     <ChevronRight className="h-3.5 w-3.5" />
                                   )}
                                 </button>
-                                <div className="min-w-0">
-                                  <p className="font-mono text-xs font-bold text-slate-900 truncate">
+                                <div className="min-w-0 flex-1">
+                                  <p className="font-mono text-xs font-bold text-slate-900 break-all">
                                     @{group.username_ig}
                                   </p>
                                   {group.buyer?.nama_penerima && (
-                                    <p className="text-[11px] text-slate-500 truncate max-w-[160px]">
+                                    <p className="text-[11px] text-slate-500 break-words">
                                       {group.buyer.nama_penerima}
                                     </p>
                                   )}
@@ -440,7 +598,7 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
                               </div>
                             </td>
 
-                            <td className="px-2.5 py-2.5 align-middle whitespace-nowrap text-slate-700">
+                            <td className="px-2 py-2.5 align-middle text-slate-700 min-w-0 break-words">
                               <span className="font-semibold text-slate-900">
                                 {group.items.length} baris
                               </span>{' '}
@@ -448,11 +606,11 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
                               <span className="font-mono font-semibold">{group.totalQty} pcs</span>
                             </td>
 
-                            <td className="px-2.5 py-2.5 text-right align-middle font-mono text-xs font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                            <td className="px-2 py-2.5 text-right align-middle font-mono text-xs font-bold text-slate-900 tabular-nums min-w-0 break-words">
                               {formatRupiah(group.totalNilai)}
                             </td>
 
-                            <td className="px-2.5 py-2.5 text-right align-middle font-mono text-xs font-bold tabular-nums whitespace-nowrap">
+                            <td className="px-2 py-2.5 text-right align-middle font-mono text-xs font-bold tabular-nums min-w-0 break-words">
                               <span
                                 className={
                                   group.saldoOngkir > 0 ? 'text-emerald-700' : 'text-slate-400'
@@ -462,53 +620,58 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
                               </span>
                             </td>
 
-                            <td className="px-2.5 py-2.5 align-middle max-w-[190px]">
+                            <td className="px-2 py-2.5 align-middle min-w-0">
                               {group.buyer?.kecamatan_kota ? (
                                 <span
-                                  className="inline-flex items-center gap-1 text-xs text-slate-600 truncate max-w-full"
+                                  className="inline-flex items-start gap-1 text-xs text-slate-600 min-w-0 max-w-full"
                                   title={group.buyer.kecamatan_kota}
                                 >
-                                  <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                                  <span className="truncate">{group.buyer.kecamatan_kota}</span>
+                                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                                  <span className="min-w-0 break-words">
+                                    {group.buyer.kecamatan_kota}
+                                  </span>
                                 </span>
                               ) : (
-                                <span className="text-[11px] font-medium text-amber-700 whitespace-nowrap">
+                                <span className="block text-[11px] font-medium text-amber-700 break-words">
                                   Alamat belum diisi
                                 </span>
                               )}
                             </td>
 
                             <td
-                              className={`sticky right-0 z-10 border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right align-middle whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)] transition-colors ${
+                              onClick={(e) => e.stopPropagation()}
+                              className={`border-l border-slate-100 pl-2 pr-3.5 py-2.5 text-right align-middle min-w-0 transition-colors ${
                                 isExpanded
                                   ? 'bg-blue-50/40'
                                   : 'bg-white group-hover:bg-slate-50'
                               }`}
                             >
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setShipTargetUser(group.username_ig);
-                                }}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 transition-colors whitespace-nowrap"
-                              >
-                                <Truck className="h-3.5 w-3.5" />
-                                Proses Kirim Sekarang
-                              </button>
+                              <div className="flex w-full max-w-full flex-wrap justify-end items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setShipTargetUser(group.username_ig);
+                                  }}
+                                  className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 transition-colors text-center leading-tight"
+                                >
+                                  <Truck className="h-3.5 w-3.5 shrink-0" />
+                                  <span>Proses Kirim Sekarang</span>
+                                </button>
+                              </div>
                             </td>
                           </tr>
 
                           {isExpanded && (
                             <tr className="bg-slate-50/80">
-                              <td colSpan={6} className="px-4 py-3 border-t border-slate-100">
-                                <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-                                  <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-3 py-1.5 text-[11px] font-semibold text-slate-500">
-                                    <span>
+                              <td colSpan={6} className="px-3.5 py-3 border-t border-slate-100 min-w-0">
+                                <div className="w-full max-w-full min-w-0 rounded-lg border border-slate-200 bg-white overflow-hidden">
+                                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-3 py-1.5 text-[11px] font-semibold text-slate-500">
+                                    <span className="break-words min-w-0">
                                       Rincian Barang Parkir @{group.username_ig} ({group.items.length}{' '}
                                       baris · {group.totalQty} pcs)
                                     </span>
-                                    <span>Qty &amp; Subtotal</span>
+                                    <span className="shrink-0">Qty &amp; Subtotal</span>
                                   </div>
                                   <ul className="divide-y divide-slate-100">
                                     {group.items.map((item, idx) => {
@@ -517,13 +680,15 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
                                       return (
                                         <li
                                           key={item.id_trx}
-                                          className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
+                                          className="flex items-start justify-between gap-3 px-3 py-2 text-xs min-w-0"
                                         >
-                                          <div className="min-w-0">
-                                            <p className="font-semibold text-slate-800 truncate">
+                                          <div className="min-w-0 flex-1">
+                                            <p className="font-semibold text-slate-800 break-words">
                                               {idx + 1}. {item.nama_item}
                                             </p>
-                                            <p className="text-[11px] text-slate-500">{originSale}</p>
+                                            <p className="text-[11px] text-slate-500 break-words">
+                                              {originSale}
+                                            </p>
                                           </div>
                                           <div className="text-right shrink-0 font-mono tabular-nums">
                                             <span className="font-semibold text-slate-700">

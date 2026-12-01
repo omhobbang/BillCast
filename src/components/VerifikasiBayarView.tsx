@@ -265,7 +265,7 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
     saleFilter !== 'all' ? saleNameMap.get(saleFilter) || selectedSaleId : '';
 
   return (
-    <div className="space-y-4 min-w-0 overflow-x-clip">
+    <div className="space-y-4 w-full max-w-full min-w-0 overflow-x-clip">
       {/* Header & Search */}
       <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
@@ -379,7 +379,7 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
           )}
         </div>
       ) : (
-        <div className="rounded-xl border border-slate-200 bg-white overflow-x-clip">
+        <div className="w-full max-w-full min-w-0 rounded-xl border border-slate-200 bg-white overflow-x-clip">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3.5 py-2.5">
             <h2 className="text-xs font-bold text-slate-500">
               ANTREAN VERIFIKASI ({unpaidBuyers.length} SESI BUYER)
@@ -394,7 +394,7 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
               const isMobile = variant === 'mobile';
               const baseBtn = isMobile
                 ? 'inline-flex flex-1 sm:flex-initial min-w-[92px] items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[11px] font-bold transition-colors whitespace-nowrap min-h-[38px]'
-                : 'inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap';
+                : 'inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap';
 
               return (
                 <div
@@ -402,7 +402,7 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
                   className={
                     isMobile
                       ? 'flex flex-wrap items-center gap-2'
-                      : 'inline-flex flex-wrap justify-end xl:flex-nowrap items-center gap-1.5'
+                      : 'flex w-full max-w-full flex-wrap justify-end items-center gap-1.5'
                   }
                 >
                   <button
@@ -669,6 +669,53 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
               );
             };
 
+            const renderBillingSummary = (
+              b: UnpaidBuyerRow,
+              numericOngkir: number,
+              totalTagihan: number,
+              variant: 'mobile' | 'desktop'
+            ) => {
+              const isMobile = variant === 'mobile';
+              return (
+                <div
+                  className={
+                    isMobile
+                      ? 'w-full min-[520px]:w-[228px] shrink-0 rounded-lg border border-slate-200/80 bg-slate-50/80 px-2.5 py-2 space-y-1 text-[11px]'
+                      : 'w-full max-w-full min-w-0 space-y-0.5 text-[11px] leading-snug'
+                  }
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                    <span className="text-slate-500 whitespace-nowrap">Subtotal item:</span>
+                    <span className="font-mono font-semibold text-slate-700 tabular-nums whitespace-nowrap">
+                      {formatRupiah(b.subtotal)}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                    <span className="text-slate-500 whitespace-nowrap">Ongkir sesi ini:</span>
+                    <span
+                      className={`font-mono font-semibold tabular-nums whitespace-nowrap ${
+                        b.isCod ? 'text-emerald-700' : 'text-slate-700'
+                      }`}
+                    >
+                      {formatRupiah(numericOngkir)}
+                    </span>
+                  </div>
+                  <div
+                    className={`flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 border-t pt-1 ${
+                      isMobile ? 'border-slate-200/80' : 'border-slate-100'
+                    }`}
+                  >
+                    <span className="font-semibold text-slate-800 whitespace-nowrap">
+                      Total tagihan:
+                    </span>
+                    <span className="font-mono text-xs font-bold text-blue-700 tabular-nums whitespace-nowrap">
+                      {formatRupiah(totalTagihan)}
+                    </span>
+                  </div>
+                </div>
+              );
+            };
+
             return (
               <>
                 {/* Mobile Portrait & Landscape Stacked Layout (< lg) */}
@@ -690,8 +737,8 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
                           onClick={() => toggleExpand(b.key)}
                           className="p-3.5 sm:p-4 space-y-3 cursor-pointer"
                         >
-                          {/* Top: Buyer & Agenda + Total Tagihan */}
-                          <div className="flex items-start justify-between gap-2.5 min-w-0">
+                          {/* Top: Buyer & Agenda + 3-Line Billing Summary */}
+                          <div className="flex flex-col gap-2.5 min-[520px]:flex-row min-[520px]:items-start min-[520px]:justify-between min-w-0">
                             <div className="flex items-start gap-2.5 min-w-0 flex-1">
                               <button
                                 type="button"
@@ -714,56 +761,39 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
                                 )}
                               </button>
                               <div className="min-w-0 flex-1">
-                                <p className="font-mono text-xs sm:text-sm font-bold text-slate-900 break-all sm:break-normal sm:truncate">
+                                <p className="font-mono text-xs sm:text-sm font-bold text-slate-900 break-words">
                                   @{b.username_ig}
                                 </p>
                                 {b.buyer?.nama_penerima && (
-                                  <p className="text-[11px] text-slate-500 truncate">
+                                  <p className="text-[11px] text-slate-500 break-words">
                                     {b.buyer.nama_penerima}
                                   </p>
                                 )}
-                                <p className="text-[11px] font-semibold text-blue-700 truncate">
+                                <p className="text-[11px] font-semibold text-blue-700 break-words">
                                   {b.saleName}
                                 </p>
                               </div>
                             </div>
 
-                            <div className="text-right shrink-0">
-                              <p className="font-mono text-xs sm:text-sm font-bold text-blue-700 tabular-nums">
-                                {formatRupiah(totalTagihan)}
-                              </p>
-                              <p className="text-[11px] text-slate-500 font-mono tabular-nums">
-                                Barang {formatRupiah(b.subtotal)}
-                              </p>
-                            </div>
+                            {renderBillingSummary(b, numericOngkir, totalTagihan, 'mobile')}
                           </div>
 
-                          {/* Middle: Status & Summary */}
-                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                            <span className="inline-flex items-center rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 whitespace-nowrap">
-                              Belum Bayar
-                            </span>
-                            {b.isCod && (
-                              <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 whitespace-nowrap">
-                                COD
-                              </span>
-                            )}
-                            <span className="text-[11px] text-slate-600 whitespace-nowrap">
-                              <span className="font-semibold text-slate-800">
-                                {b.items.length} baris
-                              </span>{' '}
-                              · {b.totalQty} pcs · Ongkir{' '}
-                              <span className="font-mono font-semibold text-slate-800">
-                                {formatRupiah(numericOngkir)}
-                              </span>
-                            </span>
-                            {b.oldParked.length > 0 && (
-                              <span className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 whitespace-nowrap">
-                                +{b.oldParked.length} parkir lama (saldo{' '}
-                                {formatRupiah(saldoOngkirParkir)})
-                              </span>
-                            )}
-                          </div>
+                          {/* Middle: COD & Parked Info (only when applicable) */}
+                          {(b.isCod || b.oldParked.length > 0) && (
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                              {b.isCod && (
+                                <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 whitespace-nowrap">
+                                  COD
+                                </span>
+                              )}
+                              {b.oldParked.length > 0 && (
+                                <span className="inline-flex max-w-full items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 leading-tight">
+                                  +{b.oldParked.length} parkir lama (saldo{' '}
+                                  {formatRupiah(saldoOngkirParkir)})
+                                </span>
+                              )}
+                            </div>
+                          )}
 
                           {/* Bottom: Action Buttons */}
                           <div className="pt-0.5">{renderActionButtons(b, 'mobile')}</div>
@@ -780,14 +810,14 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
                 </div>
 
                 {/* Desktop Table Layout (lg and above) */}
-                <div className="hidden lg:block overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                <div className="hidden lg:block w-full max-w-full min-w-0 overflow-x-clip">
+                  <table className="w-full max-w-full table-fixed text-left text-xs">
                     <thead>
                       <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
-                        <th className="pl-3.5 pr-2 py-2.5 whitespace-nowrap">Buyer &amp; Agenda</th>
-                        <th className="px-2.5 py-2.5 whitespace-nowrap">Ringkasan &amp; Status</th>
-                        <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Total Tagihan</th>
-                        <th className="border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right whitespace-nowrap">
+                        <th className="w-[24%] pl-3.5 pr-2 py-2.5">Buyer &amp; Agenda</th>
+                        <th className="w-[28%] px-2.5 py-2.5">Rincian Tagihan</th>
+                        <th className="w-[21%] px-2.5 py-2.5">Info &amp; Metode</th>
+                        <th className="w-[27%] border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right">
                           Aksi
                         </th>
                       </tr>
@@ -808,8 +838,8 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
                               }`}
                             >
                               {/* Buyer & Agenda */}
-                              <td className="pl-3.5 pr-2 py-2.5 align-middle">
-                                <div className="flex items-center gap-2 min-w-[175px]">
+                              <td className="pl-3.5 pr-2 py-2.5 align-middle min-w-0">
+                                <div className="flex items-start gap-2 min-w-0 w-full">
                                   <button
                                     type="button"
                                     onClick={(e) => {
@@ -822,7 +852,7 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
                                         ? `Tutup rincian verifikasi @${b.username_ig}`
                                         : `Buka rincian verifikasi @${b.username_ig}`
                                     }
-                                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
+                                    className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
                                   >
                                     {isExpanded ? (
                                       <ChevronDown className="h-3.5 w-3.5" />
@@ -830,67 +860,51 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
                                       <ChevronRight className="h-3.5 w-3.5" />
                                     )}
                                   </button>
-                                  <div className="min-w-0">
-                                    <div className="flex items-center gap-1.5">
-                                      <span className="font-mono text-xs font-bold text-slate-900 truncate">
-                                        @{b.username_ig}
-                                      </span>
-                                      {b.buyer?.nama_penerima && (
-                                        <span className="text-[11px] text-slate-500 truncate max-w-[130px]">
-                                          · {b.buyer.nama_penerima}
-                                        </span>
-                                      )}
-                                    </div>
-                                    <p className="text-[11px] font-semibold text-blue-700 truncate max-w-[220px]">
+                                  <div className="min-w-0 flex-1">
+                                    <p className="font-mono text-xs font-bold text-slate-900 break-all">
+                                      @{b.username_ig}
+                                    </p>
+                                    {b.buyer?.nama_penerima && (
+                                      <p className="text-[11px] text-slate-500 break-words">
+                                        {b.buyer.nama_penerima}
+                                      </p>
+                                    )}
+                                    <p className="text-[11px] font-semibold text-blue-700 break-words">
                                       {b.saleName}
                                     </p>
                                   </div>
                                 </div>
                               </td>
 
-                              {/* Ringkasan & Status */}
-                              <td className="px-2.5 py-2.5 align-middle">
-                                <div className="flex flex-wrap items-center gap-1.5 min-w-[185px]">
-                                  <span className="inline-flex items-center rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 whitespace-nowrap">
-                                    Belum Bayar
-                                  </span>
+                              {/* Rincian Tagihan (3 baris terstruktur) */}
+                              <td className="px-2.5 py-2.5 align-middle min-w-0">
+                                {renderBillingSummary(b, numericOngkir, totalTagihan, 'desktop')}
+                              </td>
+
+                              {/* Info & Metode */}
+                              <td className="px-2.5 py-2.5 align-middle min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5 min-w-0 w-full">
                                   {b.isCod && (
-                                    <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 whitespace-nowrap">
+                                    <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
                                       COD
                                     </span>
                                   )}
-                                  <span className="text-[11px] text-slate-600 whitespace-nowrap">
-                                    <span className="font-semibold text-slate-800">
-                                      {b.items.length} baris
-                                    </span>{' '}
-                                    · {b.totalQty} pcs · Ongkir{' '}
-                                    <span className="font-mono font-semibold text-slate-800">
-                                      {formatRupiah(numericOngkir)}
-                                    </span>
-                                  </span>
                                   {b.oldParked.length > 0 && (
-                                    <span className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 whitespace-nowrap">
+                                    <span className="inline-flex max-w-full items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 leading-tight">
                                       +{b.oldParked.length} parkir lama (saldo{' '}
                                       {formatRupiah(saldoOngkirParkir)})
                                     </span>
                                   )}
+                                  {!b.isCod && b.oldParked.length === 0 && (
+                                    <span className="text-[11px] text-slate-400">—</span>
+                                  )}
                                 </div>
-                              </td>
-
-                              {/* Total Tagihan */}
-                              <td className="px-2.5 py-2.5 text-right align-middle whitespace-nowrap">
-                                <p className="font-mono text-sm font-bold text-blue-700 tabular-nums">
-                                  {formatRupiah(totalTagihan)}
-                                </p>
-                                <p className="text-[11px] text-slate-500 font-mono tabular-nums">
-                                  Barang {formatRupiah(b.subtotal)}
-                                </p>
                               </td>
 
                               {/* Row Actions */}
                               <td
                                 onClick={(e) => e.stopPropagation()}
-                                className={`border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right align-middle transition-colors ${
+                                className={`border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right align-middle min-w-0 transition-colors ${
                                   isExpanded ? 'bg-blue-50/40' : 'bg-white group-hover:bg-slate-50'
                                 }`}
                               >
