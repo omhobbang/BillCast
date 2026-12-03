@@ -58,7 +58,7 @@ const MENU_GUIDES: MenuGuideItem[] = [
     features: [
       {
         name: 'Manajemen Agenda Sale',
-        desc: 'Pilih agenda sale yang sedang dikelola, ubah status Aktif / Selesai dengan satu klik, atau buat Agenda Sale Baru lengkap dengan nama dan tanggal.',
+        desc: 'Pilih agenda sale yang sedang dikelola, ubah status Aktif / Selesai dengan satu klik, buat Agenda Sale Baru, atau export Excel dan hapus agenda dalam bar kontrol yang sejajar rapi.',
       },
       {
         name: 'Input Cepat Keyboard-Friendly',
@@ -77,8 +77,8 @@ const MENU_GUIDES: MenuGuideItem[] = [
         desc: 'Jika buyer berstatus DIBLOKIR atau masih punya tagihan Belum Bayar di sale sebelumnya, nama akan ditandai jelas dan kolom input item otomatis terkunci agar seller tidak salah merekap.',
       },
       {
-        name: 'Pencarian, Filter Status & Aksi Baris',
-        desc: 'Filter transaksi (Semua, Belum Bayar, Lunas, Batal), cari @username/item, serta lakukan Edit Cepat inline, Duplikat baris, atau Hapus permanen.',
+        name: 'Pencarian, Filter Status & Aksi Baris Ringkas',
+        desc: 'Filter transaksi (Semua, Belum Bayar, Lunas, Batal), cari @username/item/resi, serta lakukan Edit Cepat inline atau Hapus permanen. Tabel tampil ringkas tanpa kolom waktu di layar (riwayat waktu tetap tersimpan aman di data lokal) serta bebas scroll kanan-kiri.',
       },
     ],
   },
@@ -89,20 +89,20 @@ const MENU_GUIDES: MenuGuideItem[] = [
     icon: FileText,
     features: [
       {
-        name: 'Antrean Tagihan Per Buyer',
-        desc: 'Otomatis mengelompokkan seluruh item Belum Bayar milik masing-masing buyer pada agenda sale terpilih, disertai indikator jumlah belum bayar di pilihan Agenda Sale.',
+        name: 'Antrean Tagihan & Rincian 3 Baris',
+        desc: 'Otomatis mengelompokkan item Belum Bayar milik masing-masing buyer dengan rincian tagihan 3 baris yang jelas (Subtotal item, Ongkir sesi ini, dan Total tagihan) serta filter per agenda atau semua agenda sale.',
       },
       {
-        name: 'Edit Cepat Alamat & Kontak Buyer',
-        desc: 'Lengkapi atau perbarui nama penerima, nomor WhatsApp, alamat lengkap, kecamatan/kota, dan kode pos langsung dari kartu buyer sebelum menerbitkan invoice.',
+        name: 'Edit Cepat Alamat, Mode COD & Info Barang Parkir',
+        desc: 'Lengkapi kontak/alamat buyer langsung dari kartu, aktifkan COD (ongkir Rp 0) jika ketemuan, atau isi ongkir sesi. Daftar Barang Terparkir Sebelumnya dan saldo ongkir parkir otomatis tampil rapi di desktop maupun mobile.',
       },
       {
-        name: 'Input Ongkir Sesi & Info Barang Parkir Lama',
-        desc: 'Masukkan nominal ongkir yang ditagihkan pada sesi ini (tersimpan otomatis). Jika buyer punya barang parkir dari sale sebelumnya dan saldo ongkir parkir, informasi tersebut otomatis tampil di invoice.',
+        name: 'Status Invoice & Menunggu Verifikasi Bayar',
+        desc: 'Invoice yang belum diproses berstatus Belum Cetak Invoice. Setelah aksi Salin Teks, Salin Gambar, atau Download JPG/PNG dijalankan, status otomatis menampilkan badge Menunggu Verifikasi Bayar agar alur ke tahap verifikasi pembayaran lebih jelas.',
       },
       {
         name: 'Output Ganda: Teks DM/WA & Nota Gambar PNG/JPG',
-        desc: 'Salin format teks tagihan siap tempel ke DM IG/WhatsApp, atau salin/unduh nota gambar digital resolusi tinggi lengkap dengan logo toko, rincian item, info rekening, dan catatan kaki.',
+        desc: 'Salin format teks tagihan siap tempel ke DM IG/WhatsApp, atau salin/unduh nota gambar resolusi tinggi (termasuk preview simpan aman di HP/Safari iPhone) lengkap dengan logo toko, rincian item, info rekening, dan catatan kaki.',
       },
     ],
   },
@@ -113,8 +113,8 @@ const MENU_GUIDES: MenuGuideItem[] = [
     icon: ShieldCheck,
     features: [
       {
-        name: 'Pantau Semua Agenda Sale Secara Default',
-        desc: 'Menampilkan seluruh sesi buyer yang masih berstatus Belum Bayar dari semua agenda sale (atau saring per satu agenda sale) agar tidak ada tagihan lama yang terlewat.',
+        name: 'Pantau Semua Agenda & Rincian Tagihan 3 Baris',
+        desc: 'Menampilkan seluruh sesi buyer Belum Bayar lintas agenda (atau disaring per agenda sale) dengan format ringkasan tagihan 3 baris yang jelas (Subtotal item, Ongkir sesi ini, Total tagihan) pada tampilan desktop maupun mobile.',
       },
       {
         name: 'Konfirmasi Nominal Ongkir Sesi',
@@ -141,20 +141,20 @@ const MENU_GUIDES: MenuGuideItem[] = [
     icon: Truck,
     features: [
       {
-        name: 'Fokus Paket Lunas & Kirim',
-        desc: 'Menampilkan seluruh paket yang sudah diverifikasi Lunas & Kirim dari Verifikasi Bayar maupun pengiriman langsung dari menu Parkir, lengkap dengan rincian barang & alamat penerima.',
+        name: 'Fokus Paket Lunas & Kirim (Ringkas & Responsif)',
+        desc: 'Menampilkan seluruh paket yang sudah diverifikasi Lunas & Kirim dari Verifikasi Bayar maupun pengiriman langsung dari menu Parkir, lengkap dengan rincian barang, tujuan, dan status resi tanpa scroll kanan-kiri di desktop maupun mobile.',
       },
       {
         name: 'Input Ekspedisi & Nomor Resi Berbarengan',
-        desc: 'Pengisian atau perubahan nama ekspedisi dan nomor resi selalu disimpan berbarengan agar data pengiriman lengkap dan konsisten.',
+        desc: 'Pengisian atau perubahan nama ekspedisi dan nomor resi selalu disimpan berbarengan (mendukung validasi COD) agar data pengiriman lengkap dan konsisten.',
       },
       {
         name: 'Smart Upload Resi PDF (100% di Browser)',
         desc: 'Unggah PDF label/manifest dari ekspedisi untuk mencocokkan nama penerima, nama kurir, dan nomor resi secara otomatis di RAM sebelum diterapkan ke database.',
       },
       {
-        name: 'Cetak Label A6 & Salin Info Chat Buyer',
-        desc: 'Cetak/simpan label packing A6 atau salin ringkasan ekspedisi dan nomor resi dalam format pesan siap kirim ke DM IG/WhatsApp.',
+        name: 'Cetak Label A6 & Pantau Status Info Buyer',
+        desc: 'Cetak/simpan label packing A6 atau salin ringkasan ekspedisi dan nomor resi ke chat DM IG/WhatsApp; paket yang resinya belum dibagikan ke buyer ditandai Belum Terinfo Resi.',
       },
     ],
   },
@@ -166,7 +166,7 @@ const MENU_GUIDES: MenuGuideItem[] = [
     features: [
       {
         name: 'Tab Barang Parkir (Dikelompokkan Per Buyer)',
-        desc: 'Melihat daftar buyer yang sedang menitipkan barang, lengkap dengan asal agenda sale setiap item, nilai barang, saldo ongkir parkir, dan kota tujuan.',
+        desc: 'Melihat daftar buyer yang sedang menitipkan barang lengkap dengan asal agenda sale setiap item, nilai barang, saldo ongkir parkir, dan kota tujuan dalam tampilan kartu mobile maupun tabel desktop tanpa scroll kanan-kiri.',
       },
       {
         name: 'Proses Kirim Sekarang (Dari Menu Parkir)',
@@ -217,7 +217,7 @@ export const TutorialView: React.FC<TutorialViewProps> = ({ onNavigate }) => {
       : MENU_GUIDES.filter((g) => g.id === activeGuide);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full max-w-full min-w-0 overflow-x-clip">
       {/* Intro & Alur Kerja Singkat */}
       <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -253,7 +253,7 @@ export const TutorialView: React.FC<TutorialViewProps> = ({ onNavigate }) => {
             {
               step: 'Langkah 3',
               title: 'Kirim Auto-Invoice',
-              desc: 'Isi ongkir sesi lalu salin teks tagihan atau unduh nota PNG/JPG untuk dikirim ke buyer.',
+              desc: 'Isi ongkir sesi lalu salin teks atau unduh nota PNG/JPG; status otomatis menjadi Menunggu Verifikasi Bayar.',
               tab: 'invoice' as MenuTab,
             },
             {

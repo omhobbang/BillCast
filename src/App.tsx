@@ -21,7 +21,6 @@ import {
 } from 'lucide-react';
 import { AboutView } from './components/AboutView';
 import { AutoInvoiceView } from './components/AutoInvoiceView';
-import { ConfirmModal } from './components/ConfirmModal';
 import { DashboardView } from './components/DashboardView';
 import { LegalView } from './components/LegalView';
 import { ParkirBuyerView } from './components/ParkirBuyerView';
@@ -100,6 +99,7 @@ const INFO_NAV_ITEMS: Array<{
 const ALL_NAV_ITEMS = [...NAV_ITEMS, ...INFO_NAV_ITEMS];
 
 const HEADER_NOTIF_READ_KEY = 'billcast_header_notifications_read_v1';
+const BACKUP_REMINDER_LAST_SHOWN_KEY = 'billcast_backup_reminder_last_shown_v1';
 
 interface HeaderNotificationItem {
   id: string;
@@ -117,6 +117,33 @@ const HEADER_NOTIFICATIONS: HeaderNotificationItem[] = [
     targetTab: 'whats_new',
   },
 ];
+
+function getTodayLocalDateKey(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function shouldShowDailyBackupReminder(): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    const lastShownDate = localStorage.getItem(BACKUP_REMINDER_LAST_SHOWN_KEY);
+    return lastShownDate !== getTodayLocalDateKey();
+  } catch {
+    return false;
+  }
+}
+
+function markBackupReminderShownToday(): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(BACKUP_REMINDER_LAST_SHOWN_KEY, getTodayLocalDateKey());
+  } catch {
+    // Ignore localStorage quota/access error for daily reminder marker
+  }
+}
 
 function loadReadNotificationIds(): string[] {
   try {
@@ -150,6 +177,9 @@ export default function App() {
     isStoreProfileComplete(db.pengaturan_toko)
   );
   const [showProfileUnlockedModal, setShowProfileUnlockedModal] = useState(false);
+  const [showBackupReminderModal, setShowBackupReminderModal] = useState<boolean>(() =>
+    shouldShowDailyBackupReminder()
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [storageUsage, setStorageUsage] = useState<LocalStorageUsage>(() =>
@@ -218,6 +248,32 @@ export default function App() {
     }
     setActiveTab(tab);
   };
+
+  // Record today's local date once the daily backup reminder is eligible to show in the main app
+  useEffect(() => {
+    if (!showBackupReminderModal) return;
+    if (!profileComplete && !welcomeDismissed) return;
+    if (showProfileUnlockedModal) return;
+    markBackupReminderShownToday();
+  }, [showBackupReminderModal, profileComplete, welcomeDismissed, showProfileUnlockedModal]);
+
+  const handleCloseBackupReminder = () => {
+    markBackupReminderShownToday();
+    setShowBackupReminderModal(false);
+  };
+
+  useEffect(() => {
+    if (!showBackupReminderModal || showProfileUnlockedModal) return;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        handleCloseBackupReminder();
+      }
+    };
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [showBackupReminderModal, showProfileUnlockedModal]);
 
   useEffect(() => {
     if (!notifPopoverOpen) return;
@@ -1705,6 +1761,68 @@ export default function App() {
                 className="w-full sm:w-auto rounded-xl bg-blue-700 px-5 py-2.5 text-xs font-bold text-white hover:bg-blue-800 transition-colors"
               >
                 Masuk ke Dashboard &amp; Mulai Kelola Sale
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Daily Backup Reminder Info Card Modal */}
+      {showBackupReminderModal && !showProfileUnlockedModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3.5 sm:p-4 backdrop-blur-[1px] overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="backup-reminder-title"
+        >
+          <div className="w-full max-w-md min-w-0 max-h-[90vh] overflow-y-auto rounded-2xl border border-amber-200 bg-white p-4 sm:p-6 shadow-xl space-y-4">
+            <div className="flex items-start justify-between gap-3 w-full max-w-full min-w-0">
+              <div className="flex items-start gap-3 min-w-0 flex-1">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 text-amber-700">
+                  <HardDrive className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <h3
+                    id="backup-reminder-title"
+                    className="text-sm sm:text-base font-extrabold text-slate-900 break-words"
+                  >
+                    Pengingat Backup Data Harian
+                  </h3>
+                  <p className="text-[11px] sm:text-xs font-semibold text-amber-800 break-words">
+                    Data tersimpan lokal di browser perangkat ini
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleCloseBackupReminder}
+                aria-label="Tutup pengingat backup data"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 shrink-0"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="w-full max-w-full min-w-0 rounded-xl border border-slate-200/80 bg-slate-50 p-3.5 sm:p-4 text-xs leading-relaxed text-slate-700 space-y-2">
+              <p className="break-words">
+                Jangan lupa untuk rutin melakukan <strong>backup data</strong> (ekspor file{' '}
+                <span className="font-mono font-semibold text-slate-900">.json</span> atau Excel)
+                melalui menu <strong>Pengaturan &amp; Backup</strong>.
+              </p>
+              <p className="break-words text-slate-600">
+                Seluruh data rekap sale, transaksi, barang parkir, dan database buyer disimpan secara
+                lokal di browser/perangkat Anda, sehingga cadangan rutin menjaga data tetap aman
+                jika cache browser terhapus atau saat berpindah perangkat.
+              </p>
+            </div>
+
+            <div className="flex w-full max-w-full min-w-0 justify-end pt-0.5">
+              <button
+                type="button"
+                onClick={handleCloseBackupReminder}
+                className="w-full sm:w-auto max-w-full rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-slate-800 transition-colors min-h-[40px]"
+              >
+                Mengerti
               </button>
             </div>
           </div>

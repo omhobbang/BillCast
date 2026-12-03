@@ -855,7 +855,7 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                 !group.buyer?.alamat_lengkap?.trim();
 
               return (
-                <div className="w-full max-w-full min-w-0 rounded-xl border border-slate-200 bg-white overflow-hidden">
+                <div className="w-full max-w-full min-w-0 rounded-xl border border-slate-200 bg-white overflow-hidden shadow-xs">
                   {/* Expanded Detail Header (Full Address + Context) */}
                   <div className="flex flex-col gap-2.5 border-b border-slate-100 bg-slate-50/70 p-3.5 sm:flex-row sm:items-start sm:justify-between">
                     <div className="space-y-1 min-w-0">
@@ -1242,7 +1242,7 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
             return (
               <>
                 {/* Mobile Portrait & Landscape Stacked Layout (< lg) */}
-                <div className="lg:hidden divide-y divide-slate-100">
+                <div className="lg:hidden w-full max-w-full min-w-0">
                   {visibleShipments.map((group) => {
                     const isExpanded = Boolean(expandedGroupKeys[group.groupKey]);
                     const buyerName =
@@ -1251,138 +1251,158 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                     return (
                       <div
                         key={group.groupKey}
-                        className={`w-full max-w-full min-w-0 transition-colors ${
-                          isExpanded ? 'bg-blue-50/30' : 'bg-white'
+                        className={`w-full max-w-full min-w-0 border-b border-slate-200/90 last:border-b-0 transition-colors ${
+                          isExpanded
+                            ? 'bg-slate-100/85 px-2 py-2.5 sm:px-3 sm:py-3'
+                            : 'bg-white'
                         }`}
                       >
                         <div
-                          onClick={() => toggleExpandGroup(group.groupKey)}
-                          className="p-3.5 sm:p-4 space-y-3 cursor-pointer"
+                          className={`w-full max-w-full min-w-0 overflow-hidden transition-colors ${
+                            isExpanded
+                              ? 'rounded-xl border border-blue-200 border-l-4 border-l-blue-600 bg-blue-50/45 shadow-sm'
+                              : ''
+                          }`}
                         >
-                          {/* Top: Buyer Identity & Package Subtotal */}
-                          <div className="flex items-start justify-between gap-2.5 min-w-0">
-                            <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  toggleExpandGroup(group.groupKey);
-                                }}
-                                aria-expanded={isExpanded}
-                                aria-label={
-                                  isExpanded
-                                    ? `Tutup detail paket @${group.username_ig}`
-                                    : `Buka detail paket @${group.username_ig}`
-                                }
-                                className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
-                              >
-                                {isExpanded ? (
-                                  <ChevronDown className="h-4 w-4" />
-                                ) : (
-                                  <ChevronRight className="h-4 w-4" />
-                                )}
-                              </button>
-                              <div className="min-w-0 flex-1">
-                                <p className="font-mono text-xs sm:text-sm font-extrabold text-slate-900 break-words">
-                                  @{group.username_ig}
-                                </p>
-                                <p className="text-[11px] text-slate-500 break-words">{buyerName}</p>
-                                <p className="text-[11px] font-medium text-blue-700 break-words">
-                                  {group.scopeLabel}
+                          <div
+                            onClick={() => toggleExpandGroup(group.groupKey)}
+                            className={`w-full max-w-full min-w-0 p-3.5 sm:p-4 space-y-3 cursor-pointer ${
+                              isExpanded
+                                ? 'bg-blue-50/75 border-b border-blue-200/80'
+                                : 'bg-white hover:bg-slate-50/70'
+                            }`}
+                          >
+                            {/* Top: Buyer Identity & Package Subtotal */}
+                            <div className="flex items-start justify-between gap-2.5 min-w-0">
+                              <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleExpandGroup(group.groupKey);
+                                  }}
+                                  aria-expanded={isExpanded}
+                                  aria-label={
+                                    isExpanded
+                                      ? `Tutup detail paket @${group.username_ig}`
+                                      : `Buka detail paket @${group.username_ig}`
+                                  }
+                                  className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border bg-white hover:border-blue-400 hover:text-blue-700 ${
+                                    isExpanded
+                                      ? 'border-blue-300 text-blue-700'
+                                      : 'border-slate-200 text-slate-500'
+                                  }`}
+                                >
+                                  {isExpanded ? (
+                                    <ChevronDown className="h-4 w-4" />
+                                  ) : (
+                                    <ChevronRight className="h-4 w-4" />
+                                  )}
+                                </button>
+                                <div className="min-w-0 flex-1">
+                                  <p className="font-mono text-xs sm:text-sm font-extrabold text-slate-900 break-words">
+                                    @{group.username_ig}
+                                  </p>
+                                  <p className="text-[11px] text-slate-500 break-words">{buyerName}</p>
+                                  <p className="text-[11px] font-medium text-blue-700 break-words">
+                                    {group.scopeLabel}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="text-right shrink-0">
+                                <p className="font-mono text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
+                                  {formatRupiah(group.totalSubtotal)}
                                 </p>
                               </div>
                             </div>
 
-                            <div className="text-right shrink-0">
-                              <p className="font-mono text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
-                                {formatRupiah(group.totalSubtotal)}
-                              </p>
+                            {/* Middle: Destination, Tracking & Status Badges */}
+                            <div className="flex w-full max-w-full flex-wrap items-center gap-1.5 min-w-0">
+                              {group.hasCompleteTracking ? (
+                                <>
+                                  <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 leading-tight">
+                                    <CheckCircle2 className="h-3 w-3 shrink-0" />
+                                    <span>
+                                      {group.isCod || group.ekspedisi.trim().toUpperCase() === 'COD'
+                                        ? 'Sudah Dikirim (COD)'
+                                        : 'Resi Terisi'}
+                                    </span>
+                                  </span>
+                                  {!group.isFullyInformed && (
+                                    <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 leading-tight">
+                                      <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                      <span>Belum Terinfo Resi</span>
+                                    </span>
+                                  )}
+                                  {group.chatCopied && (
+                                    <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700 leading-tight">
+                                      <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                      <span>Sudah Salin Info Chat Buyer</span>
+                                    </span>
+                                  )}
+                                </>
+                              ) : (
+                                <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-900 leading-tight">
+                                  <Truck className="h-3 w-3 shrink-0" />
+                                  <span>
+                                    {group.isCod ? 'COD · Belum Input Resi' : 'Menunggu Input Resi'}
+                                  </span>
+                                </span>
+                              )}
+
+                              {group.isCod && (
+                                <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                                  COD
+                                </span>
+                              )}
+
+                              {group.mergedParkedCount > 0 && (
+                                <span className="max-w-full rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800 leading-tight">
+                                  +{group.mergedParkedCount} parkir ikut dikirim
+                                </span>
+                              )}
+
+                              {group.hasCompleteTracking ? (
+                                <span className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-900 max-w-full break-all">
+                                  {group.ekspedisi ? `${group.ekspedisi} · ` : ''}
+                                  {group.resi}
+                                </span>
+                              ) : group.hasPartialTracking ? (
+                                <span className="text-[11px] font-medium text-amber-700 break-words">
+                                  {group.ekspedisi ? `${group.ekspedisi} · ` : ''}
+                                  {group.resi || 'Resi belum diisi'}
+                                </span>
+                              ) : null}
+
+                              {group.buyer?.kecamatan_kota ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 min-w-0 max-w-full">
+                                  <MapPin className="h-3 w-3 shrink-0 text-slate-400" />
+                                  <span className="break-words min-w-0">
+                                    {group.buyer.kecamatan_kota}
+                                  </span>
+                                </span>
+                              ) : (
+                                <span className="text-[11px] font-medium text-amber-700">
+                                  {group.buyer?.alamat_lengkap
+                                    ? 'Kota belum diisi'
+                                    : 'Alamat belum lengkap'}
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Bottom: Action Buttons */}
+                            <div className="pt-0.5 w-full max-w-full min-w-0">
+                              {renderRowActionButtons(group, 'mobile')}
                             </div>
                           </div>
 
-                          {/* Middle: Destination, Tracking & Status Badges */}
-                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                            {group.hasCompleteTracking ? (
-                              <>
-                                <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 leading-tight">
-                                  <CheckCircle2 className="h-3 w-3 shrink-0" />
-                                  <span>
-                                    {group.isCod || group.ekspedisi.trim().toUpperCase() === 'COD'
-                                      ? 'Sudah Dikirim (COD)'
-                                      : 'Resi Terisi'}
-                                  </span>
-                                </span>
-                                {!group.isFullyInformed && (
-                                  <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 leading-tight">
-                                    <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                    <span>Belum Terinfo Resi</span>
-                                  </span>
-                                )}
-                                {group.chatCopied && (
-                                  <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700 leading-tight">
-                                    <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                    <span>Sudah Salin Info Chat Buyer</span>
-                                  </span>
-                                )}
-                              </>
-                            ) : (
-                              <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-900 leading-tight">
-                                <Truck className="h-3 w-3 shrink-0" />
-                                <span>
-                                  {group.isCod ? 'COD · Belum Input Resi' : 'Menunggu Input Resi'}
-                                </span>
-                              </span>
-                            )}
-
-                            {group.isCod && (
-                              <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
-                                COD
-                              </span>
-                            )}
-
-                            {group.mergedParkedCount > 0 && (
-                              <span className="max-w-full rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800 leading-tight">
-                                +{group.mergedParkedCount} parkir ikut dikirim
-                              </span>
-                            )}
-
-                            {group.hasCompleteTracking ? (
-                              <span className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-900 max-w-full break-all">
-                                {group.ekspedisi ? `${group.ekspedisi} · ` : ''}
-                                {group.resi}
-                              </span>
-                            ) : group.hasPartialTracking ? (
-                              <span className="text-[11px] font-medium text-amber-700 break-words">
-                                {group.ekspedisi ? `${group.ekspedisi} · ` : ''}
-                                {group.resi || 'Resi belum diisi'}
-                              </span>
-                            ) : null}
-
-                            {group.buyer?.kecamatan_kota ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 min-w-0 max-w-full">
-                                <MapPin className="h-3 w-3 shrink-0 text-slate-400" />
-                                <span className="break-words min-w-0">
-                                  {group.buyer.kecamatan_kota}
-                                </span>
-                              </span>
-                            ) : (
-                              <span className="text-[11px] font-medium text-amber-700">
-                                {group.buyer?.alamat_lengkap
-                                  ? 'Kota belum diisi'
-                                  : 'Alamat belum lengkap'}
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Bottom: Action Buttons */}
-                          <div className="pt-0.5">{renderRowActionButtons(group, 'mobile')}</div>
+                          {isExpanded && (
+                            <div className="w-full max-w-full min-w-0 bg-blue-50/35 p-3 sm:p-4">
+                              {renderExpandedDetail(group, 'mobile')}
+                            </div>
+                          )}
                         </div>
-
-                        {isExpanded && (
-                          <div className="border-t border-slate-100 bg-slate-50/80 p-3 sm:p-4">
-                            {renderExpandedDetail(group, 'mobile')}
-                          </div>
-                        )}
                       </div>
                     );
                   })}
@@ -1392,7 +1412,7 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                 <div className="hidden lg:block w-full max-w-full min-w-0 overflow-x-clip">
                   <table className="w-full max-w-full table-fixed text-left text-xs">
                     <thead>
-                      <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                      <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500">
                         <th className="w-[22%] pl-3.5 pr-2 py-2.5">Buyer &amp; Paket</th>
                         <th className="w-[16%] px-2.5 py-2.5">Tujuan / COD</th>
                         <th className="w-[19%] px-2.5 py-2.5">Ekspedisi &amp; No. Resi</th>
@@ -1402,22 +1422,40 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {visibleShipments.map((group) => {
+                    <tbody>
+                      {visibleShipments.map((group, idx) => {
                         const isExpanded = Boolean(expandedGroupKeys[group.groupKey]);
+                        const prevExpanded =
+                          idx > 0 && Boolean(expandedGroupKeys[visibleShipments[idx - 1].groupKey]);
+                        const isLast = idx === visibleShipments.length - 1;
                         const buyerName =
                           group.buyer?.nama_penerima?.trim() || 'Nama penerima belum diisi';
 
                         return (
                           <React.Fragment key={group.groupKey}>
+                            {isExpanded && idx > 0 && !prevExpanded && (
+                              <tr aria-hidden="true" className="bg-slate-100/85">
+                                <td colSpan={5} className="h-2.5 border-b border-blue-200 p-0" />
+                              </tr>
+                            )}
                             <tr
                               onClick={() => toggleExpandGroup(group.groupKey)}
                               className={`group cursor-pointer transition-colors ${
-                                isExpanded ? 'bg-blue-50/40' : 'bg-white hover:bg-slate-50'
+                                isExpanded
+                                  ? 'bg-blue-50/75 border-b border-blue-200/80'
+                                  : `bg-white hover:bg-slate-50 ${
+                                      !isLast ? 'border-b border-slate-100' : ''
+                                    }`
                               }`}
                             >
                               {/* Buyer & Paket */}
-                              <td className="pl-3.5 pr-2 py-2.5 align-middle min-w-0">
+                              <td
+                                className={`pr-2 py-2.5 align-middle min-w-0 ${
+                                  isExpanded
+                                    ? 'pl-2.5 border-l-4 border-l-blue-600 border-t border-t-blue-200'
+                                    : 'pl-3.5'
+                                }`}
+                              >
                                 <div className="flex items-start gap-2 min-w-0 w-full">
                                   <button
                                     type="button"
@@ -1431,7 +1469,11 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                                         ? `Tutup detail paket @${group.username_ig}`
                                         : `Buka detail paket @${group.username_ig}`
                                     }
-                                    className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
+                                    className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border bg-white hover:border-blue-400 hover:text-blue-700 ${
+                                      isExpanded
+                                        ? 'border-blue-300 text-blue-700'
+                                        : 'border-slate-200 text-slate-500'
+                                    }`}
                                   >
                                     {isExpanded ? (
                                       <ChevronDown className="h-3.5 w-3.5" />
@@ -1461,7 +1503,11 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                               </td>
 
                               {/* Tujuan / COD */}
-                              <td className="px-2.5 py-2.5 align-middle min-w-0">
+                              <td
+                                className={`px-2.5 py-2.5 align-middle min-w-0 ${
+                                  isExpanded ? 'border-t border-t-blue-200' : ''
+                                }`}
+                              >
                                 <div className="space-y-1 min-w-0 w-full">
                                   {group.buyer?.kecamatan_kota ? (
                                     <span
@@ -1491,7 +1537,11 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                               </td>
 
                               {/* Ekspedisi & No. Resi */}
-                              <td className="px-2.5 py-2.5 align-middle min-w-0">
+                              <td
+                                className={`px-2.5 py-2.5 align-middle min-w-0 ${
+                                  isExpanded ? 'border-t border-t-blue-200' : ''
+                                }`}
+                              >
                                 {group.hasCompleteTracking ? (
                                   <div className="flex flex-wrap items-center gap-1.5 min-w-0 w-full">
                                     {group.ekspedisi.trim() && (
@@ -1529,7 +1579,11 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                               </td>
 
                               {/* Status Kirim */}
-                              <td className="px-2.5 py-2.5 align-middle min-w-0">
+                              <td
+                                className={`px-2.5 py-2.5 align-middle min-w-0 ${
+                                  isExpanded ? 'border-t border-t-blue-200' : ''
+                                }`}
+                              >
                                 <div className="flex flex-col items-start gap-1 min-w-0 w-full">
                                   {group.hasCompleteTracking ? (
                                     <>
@@ -1577,8 +1631,10 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
                               {/* Row Actions */}
                               <td
                                 onClick={(e) => e.stopPropagation()}
-                                className={`border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right align-middle min-w-0 transition-colors ${
-                                  isExpanded ? 'bg-blue-50/40' : 'bg-white group-hover:bg-slate-50'
+                                className={`pl-2.5 pr-3.5 py-2.5 text-right align-middle min-w-0 transition-colors ${
+                                  isExpanded
+                                    ? 'border-l border-l-blue-200/80 border-t border-t-blue-200 border-r border-r-blue-200 bg-blue-50/75'
+                                    : 'border-l border-slate-100 bg-white group-hover:bg-slate-50'
                                 }`}
                               >
                                 {renderRowActionButtons(group, 'desktop')}
@@ -1587,11 +1643,21 @@ export const PengirimanResiView: React.FC<PengirimanResiViewProps> = ({
 
                             {/* Expanded Packing & Resi Detail */}
                             {isExpanded && (
-                              <tr className="bg-slate-50/80">
-                                <td colSpan={5} className="p-3 sm:p-4 border-t border-slate-100">
-                                  {renderExpandedDetail(group, 'desktop')}
-                                </td>
-                              </tr>
+                              <>
+                                <tr className="bg-blue-50/40">
+                                  <td
+                                    colSpan={5}
+                                    className="border-l-4 border-l-blue-600 border-r border-r-blue-200 border-b-2 border-b-blue-300 px-3.5 pt-3.5 pb-4 sm:px-4 sm:pt-4 sm:pb-5"
+                                  >
+                                    {renderExpandedDetail(group, 'desktop')}
+                                  </td>
+                                </tr>
+                                {!isLast && (
+                                  <tr aria-hidden="true" className="bg-slate-100/85">
+                                    <td colSpan={5} className="h-3 border-b border-slate-200 p-0" />
+                                  </tr>
+                                )}
+                              </>
                             )}
                           </React.Fragment>
                         );

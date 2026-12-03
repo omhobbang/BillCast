@@ -454,7 +454,7 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
               const totalTagihan = b.subtotal + numericOngkir;
 
               return (
-                <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-5 space-y-4 min-w-0">
+                <div className="w-full max-w-full min-w-0 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-5 space-y-4 shadow-xs">
                   <div className="flex flex-col gap-2 border-b border-slate-100 pb-3.5 sm:flex-row sm:items-center sm:justify-between min-w-0">
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-slate-500 break-words">
@@ -719,7 +719,7 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
             return (
               <>
                 {/* Mobile Portrait & Landscape Stacked Layout (< lg) */}
-                <div className="lg:hidden divide-y divide-slate-100">
+                <div className="lg:hidden w-full max-w-full min-w-0">
                   {unpaidBuyers.map((b) => {
                     const isExpanded = Boolean(expandedKeys[b.key]);
                     const numericOngkir = getNumericOngkirForBuyer(b);
@@ -729,81 +729,101 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
                     return (
                       <div
                         key={b.key}
-                        className={`min-w-0 transition-colors ${
-                          isExpanded ? 'bg-blue-50/30' : 'bg-white'
+                        className={`w-full max-w-full min-w-0 border-b border-slate-200/90 last:border-b-0 transition-colors ${
+                          isExpanded
+                            ? 'bg-slate-100/85 px-2 py-2.5 sm:px-3 sm:py-3'
+                            : 'bg-white'
                         }`}
                       >
                         <div
-                          onClick={() => toggleExpand(b.key)}
-                          className="p-3.5 sm:p-4 space-y-3 cursor-pointer"
+                          className={`w-full max-w-full min-w-0 overflow-hidden transition-colors ${
+                            isExpanded
+                              ? 'rounded-xl border border-blue-200 border-l-4 border-l-blue-600 bg-blue-50/45 shadow-sm'
+                              : ''
+                          }`}
                         >
-                          {/* Top: Buyer & Agenda + 3-Line Billing Summary */}
-                          <div className="flex flex-col gap-2.5 min-[520px]:flex-row min-[520px]:items-start min-[520px]:justify-between min-w-0">
-                            <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  toggleExpand(b.key);
-                                }}
-                                aria-expanded={isExpanded}
-                                aria-label={
-                                  isExpanded
-                                    ? `Tutup rincian verifikasi @${b.username_ig}`
-                                    : `Buka rincian verifikasi @${b.username_ig}`
-                                }
-                                className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
-                              >
-                                {isExpanded ? (
-                                  <ChevronDown className="h-4 w-4" />
-                                ) : (
-                                  <ChevronRight className="h-4 w-4" />
-                                )}
-                              </button>
-                              <div className="min-w-0 flex-1">
-                                <p className="font-mono text-xs sm:text-sm font-bold text-slate-900 break-words">
-                                  @{b.username_ig}
-                                </p>
-                                {b.buyer?.nama_penerima && (
-                                  <p className="text-[11px] text-slate-500 break-words">
-                                    {b.buyer.nama_penerima}
+                          <div
+                            onClick={() => toggleExpand(b.key)}
+                            className={`w-full max-w-full min-w-0 p-3.5 sm:p-4 space-y-3 cursor-pointer ${
+                              isExpanded
+                                ? 'bg-blue-50/75 border-b border-blue-200/80'
+                                : 'bg-white hover:bg-slate-50/70'
+                            }`}
+                          >
+                            {/* Top: Buyer & Agenda + 3-Line Billing Summary */}
+                            <div className="flex flex-col gap-2.5 min-[520px]:flex-row min-[520px]:items-start min-[520px]:justify-between min-w-0">
+                              <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleExpand(b.key);
+                                  }}
+                                  aria-expanded={isExpanded}
+                                  aria-label={
+                                    isExpanded
+                                      ? `Tutup rincian verifikasi @${b.username_ig}`
+                                      : `Buka rincian verifikasi @${b.username_ig}`
+                                  }
+                                  className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border bg-white hover:border-blue-400 hover:text-blue-700 ${
+                                    isExpanded
+                                      ? 'border-blue-300 text-blue-700'
+                                      : 'border-slate-200 text-slate-500'
+                                  }`}
+                                >
+                                  {isExpanded ? (
+                                    <ChevronDown className="h-4 w-4" />
+                                  ) : (
+                                    <ChevronRight className="h-4 w-4" />
+                                  )}
+                                </button>
+                                <div className="min-w-0 flex-1">
+                                  <p className="font-mono text-xs sm:text-sm font-bold text-slate-900 break-words">
+                                    @{b.username_ig}
                                   </p>
-                                )}
-                                <p className="text-[11px] font-semibold text-blue-700 break-words">
-                                  {b.saleName}
-                                </p>
+                                  {b.buyer?.nama_penerima && (
+                                    <p className="text-[11px] text-slate-500 break-words">
+                                      {b.buyer.nama_penerima}
+                                    </p>
+                                  )}
+                                  <p className="text-[11px] font-semibold text-blue-700 break-words">
+                                    {b.saleName}
+                                  </p>
+                                </div>
                               </div>
+
+                              {renderBillingSummary(b, numericOngkir, totalTagihan, 'mobile')}
                             </div>
 
-                            {renderBillingSummary(b, numericOngkir, totalTagihan, 'mobile')}
+                            {/* Middle: COD & Parked Info (only when applicable) */}
+                            {(b.isCod || b.oldParked.length > 0) && (
+                              <div className="flex w-full max-w-full flex-wrap items-center gap-1.5 min-w-0">
+                                {b.isCod && (
+                                  <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 whitespace-nowrap">
+                                    COD
+                                  </span>
+                                )}
+                                {b.oldParked.length > 0 && (
+                                  <span className="inline-flex max-w-full items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 leading-tight">
+                                    +{b.oldParked.length} parkir lama (saldo{' '}
+                                    {formatRupiah(saldoOngkirParkir)})
+                                  </span>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Bottom: Action Buttons */}
+                            <div className="pt-0.5 w-full max-w-full min-w-0">
+                              {renderActionButtons(b, 'mobile')}
+                            </div>
                           </div>
 
-                          {/* Middle: COD & Parked Info (only when applicable) */}
-                          {(b.isCod || b.oldParked.length > 0) && (
-                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                              {b.isCod && (
-                                <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 whitespace-nowrap">
-                                  COD
-                                </span>
-                              )}
-                              {b.oldParked.length > 0 && (
-                                <span className="inline-flex max-w-full items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 leading-tight">
-                                  +{b.oldParked.length} parkir lama (saldo{' '}
-                                  {formatRupiah(saldoOngkirParkir)})
-                                </span>
-                              )}
+                          {isExpanded && (
+                            <div className="w-full max-w-full min-w-0 bg-blue-50/35 p-3 sm:p-4">
+                              {renderExpandedVerification(b)}
                             </div>
                           )}
-
-                          {/* Bottom: Action Buttons */}
-                          <div className="pt-0.5">{renderActionButtons(b, 'mobile')}</div>
                         </div>
-
-                        {isExpanded && (
-                          <div className="border-t border-slate-100 bg-slate-50/80 p-3 sm:p-4">
-                            {renderExpandedVerification(b)}
-                          </div>
-                        )}
                       </div>
                     );
                   })}
@@ -813,7 +833,7 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
                 <div className="hidden lg:block w-full max-w-full min-w-0 overflow-x-clip">
                   <table className="w-full max-w-full table-fixed text-left text-xs">
                     <thead>
-                      <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                      <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500">
                         <th className="w-[24%] pl-3.5 pr-2 py-2.5">Buyer &amp; Agenda</th>
                         <th className="w-[28%] px-2.5 py-2.5">Rincian Tagihan</th>
                         <th className="w-[21%] px-2.5 py-2.5">Info &amp; Metode</th>
@@ -822,23 +842,41 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {unpaidBuyers.map((b) => {
+                    <tbody>
+                      {unpaidBuyers.map((b, idx) => {
                         const isExpanded = Boolean(expandedKeys[b.key]);
+                        const prevExpanded =
+                          idx > 0 && Boolean(expandedKeys[unpaidBuyers[idx - 1].key]);
+                        const isLast = idx === unpaidBuyers.length - 1;
                         const numericOngkir = getNumericOngkirForBuyer(b);
                         const saldoOngkirParkir = b.buyer?.saldo_ongkir_parkir ?? 0;
                         const totalTagihan = b.subtotal + numericOngkir;
 
                         return (
                           <React.Fragment key={b.key}>
+                            {isExpanded && idx > 0 && !prevExpanded && (
+                              <tr aria-hidden="true" className="bg-slate-100/85">
+                                <td colSpan={4} className="h-2.5 border-b border-blue-200 p-0" />
+                              </tr>
+                            )}
                             <tr
                               onClick={() => toggleExpand(b.key)}
                               className={`group cursor-pointer transition-colors ${
-                                isExpanded ? 'bg-blue-50/40' : 'bg-white hover:bg-slate-50'
+                                isExpanded
+                                  ? 'bg-blue-50/75 border-b border-blue-200/80'
+                                  : `bg-white hover:bg-slate-50 ${
+                                      !isLast ? 'border-b border-slate-100' : ''
+                                    }`
                               }`}
                             >
                               {/* Buyer & Agenda */}
-                              <td className="pl-3.5 pr-2 py-2.5 align-middle min-w-0">
+                              <td
+                                className={`pr-2 py-2.5 align-middle min-w-0 ${
+                                  isExpanded
+                                    ? 'pl-2.5 border-l-4 border-l-blue-600 border-t border-t-blue-200'
+                                    : 'pl-3.5'
+                                }`}
+                              >
                                 <div className="flex items-start gap-2 min-w-0 w-full">
                                   <button
                                     type="button"
@@ -852,7 +890,11 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
                                         ? `Tutup rincian verifikasi @${b.username_ig}`
                                         : `Buka rincian verifikasi @${b.username_ig}`
                                     }
-                                    className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
+                                    className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border bg-white hover:border-blue-400 hover:text-blue-700 ${
+                                      isExpanded
+                                        ? 'border-blue-300 text-blue-700'
+                                        : 'border-slate-200 text-slate-500'
+                                    }`}
                                   >
                                     {isExpanded ? (
                                       <ChevronDown className="h-3.5 w-3.5" />
@@ -877,12 +919,20 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
                               </td>
 
                               {/* Rincian Tagihan (3 baris terstruktur) */}
-                              <td className="px-2.5 py-2.5 align-middle min-w-0">
+                              <td
+                                className={`px-2.5 py-2.5 align-middle min-w-0 ${
+                                  isExpanded ? 'border-t border-t-blue-200' : ''
+                                }`}
+                              >
                                 {renderBillingSummary(b, numericOngkir, totalTagihan, 'desktop')}
                               </td>
 
                               {/* Info & Metode */}
-                              <td className="px-2.5 py-2.5 align-middle min-w-0">
+                              <td
+                                className={`px-2.5 py-2.5 align-middle min-w-0 ${
+                                  isExpanded ? 'border-t border-t-blue-200' : ''
+                                }`}
+                              >
                                 <div className="flex flex-wrap items-center gap-1.5 min-w-0 w-full">
                                   {b.isCod && (
                                     <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
@@ -904,8 +954,10 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
                               {/* Row Actions */}
                               <td
                                 onClick={(e) => e.stopPropagation()}
-                                className={`border-l border-slate-100 pl-2.5 pr-3.5 py-2.5 text-right align-middle min-w-0 transition-colors ${
-                                  isExpanded ? 'bg-blue-50/40' : 'bg-white group-hover:bg-slate-50'
+                                className={`pl-2.5 pr-3.5 py-2.5 text-right align-middle min-w-0 transition-colors ${
+                                  isExpanded
+                                    ? 'border-l border-l-blue-200/80 border-t border-t-blue-200 border-r border-r-blue-200 bg-blue-50/75'
+                                    : 'border-l border-slate-100 bg-white group-hover:bg-slate-50'
                                 }`}
                               >
                                 {renderActionButtons(b, 'desktop')}
@@ -914,11 +966,21 @@ export const VerifikasiBayarView: React.FC<VerifikasiBayarViewProps> = ({
 
                             {/* Expanded Verification Detail */}
                             {isExpanded && (
-                              <tr className="bg-slate-50/80">
-                                <td colSpan={4} className="p-3 sm:p-4 border-t border-slate-100">
-                                  {renderExpandedVerification(b)}
-                                </td>
-                              </tr>
+                              <>
+                                <tr className="bg-blue-50/40">
+                                  <td
+                                    colSpan={4}
+                                    className="border-l-4 border-l-blue-600 border-r border-r-blue-200 border-b-2 border-b-blue-300 px-3.5 pt-3.5 pb-4 sm:px-4 sm:pt-4 sm:pb-5"
+                                  >
+                                    {renderExpandedVerification(b)}
+                                  </td>
+                                </tr>
+                                {!isLast && (
+                                  <tr aria-hidden="true" className="bg-slate-100/85">
+                                    <td colSpan={4} className="h-3 border-b border-slate-200 p-0" />
+                                  </tr>
+                                )}
+                              </>
                             )}
                           </React.Fragment>
                         );

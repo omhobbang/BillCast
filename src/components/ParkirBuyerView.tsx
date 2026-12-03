@@ -379,341 +379,452 @@ export const ParkirBuyerView: React.FC<ParkirBuyerViewProps> = ({
               )}
             </div>
           ) : (
-            <div className="w-full max-w-full min-w-0 rounded-xl border border-slate-200 bg-white overflow-hidden">
-              {/* Mobile & Tablet Card/List Layout (< lg) */}
-              <div className="lg:hidden divide-y divide-slate-100 w-full max-w-full min-w-0">
-                {parkedGroups.map((group) => {
-                  const isExpanded = Boolean(expandedParkedUsers[group.username_ig]);
-                  return (
-                    <div
-                      key={group.username_ig}
-                      className={`w-full max-w-full min-w-0 transition-colors ${
-                        isExpanded ? 'bg-blue-50/30' : 'bg-white'
-                      }`}
-                    >
-                      <div
-                        onClick={() => toggleExpandParked(group.username_ig)}
-                        className="p-3.5 sm:p-4 space-y-2.5 cursor-pointer"
-                      >
-                        {/* Top: Buyer identity & Total Nilai */}
-                        <div className="flex flex-wrap items-start justify-between gap-2.5 min-w-0">
-                          <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleExpandParked(group.username_ig);
-                              }}
-                              aria-expanded={isExpanded}
-                              aria-label={
-                                isExpanded
-                                  ? `Tutup rincian barang @${group.username_ig}`
-                                  : `Lihat rincian barang @${group.username_ig}`
-                              }
-                              className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
-                            >
-                              {isExpanded ? (
-                                <ChevronDown className="h-4 w-4" />
-                              ) : (
-                                <ChevronRight className="h-4 w-4" />
-                              )}
-                            </button>
-                            <div className="min-w-0 flex-1">
-                              <p className="font-mono text-xs sm:text-sm font-extrabold text-slate-900 break-all">
-                                @{group.username_ig}
-                              </p>
-                              {group.buyer?.nama_penerima && (
-                                <p className="text-[11px] text-slate-500 break-words">
-                                  {group.buyer.nama_penerima}
-                                </p>
-                              )}
-                            </div>
-                          </div>
+            (() => {
+              const renderParkedDetailCard = (group: (typeof parkedGroups)[number]) => (
+                <div className="w-full max-w-full min-w-0 rounded-lg border border-slate-200 bg-white overflow-hidden shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/80 px-3 py-2 text-[11px] font-semibold text-slate-600 w-full max-w-full min-w-0">
+                    <span className="break-words min-w-0">
+                      Rincian Barang Parkir @{group.username_ig} ({group.items.length} baris ·{' '}
+                      {group.totalQty} pcs)
+                    </span>
+                    <span className="font-mono font-bold text-slate-900 tabular-nums shrink-0">
+                      Total: {formatRupiah(group.totalNilai)}
+                    </span>
+                  </div>
 
-                          <div className="text-right shrink-0">
-                            <p className="font-mono text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
-                              {formatRupiah(group.totalNilai)}
-                            </p>
-                            <p className="text-[11px] text-slate-500 tabular-nums">
-                              <span className="font-semibold text-slate-700">
-                                {group.items.length} baris
-                              </span>{' '}
-                              · <span className="font-mono font-semibold">{group.totalQty} pcs</span>
-                            </p>
-                          </div>
-                        </div>
-
-                        {/* Middle: Saldo Ongkir & Lokasi Tujuan */}
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs min-w-0">
-                          <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px]">
-                            <span className="text-slate-500">Saldo Ongkir:</span>
-                            <span
-                              className={`font-mono font-bold tabular-nums ${
-                                group.saldoOngkir > 0 ? 'text-emerald-700' : 'text-slate-500'
-                              }`}
-                            >
-                              {formatRupiah(group.saldoOngkir)}
-                            </span>
-                          </span>
-
-                          {group.buyer?.kecamatan_kota ? (
-                            <span
-                              className="inline-flex items-center gap-1 text-[11px] text-slate-600 min-w-0 max-w-full"
-                              title={group.buyer.kecamatan_kota}
-                            >
-                              <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                              <span className="break-words min-w-0">
-                                {group.buyer.kecamatan_kota}
-                              </span>
-                            </span>
-                          ) : (
-                            <span className="text-[11px] font-medium text-amber-700">
-                              Alamat belum diisi
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Bottom: Action */}
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          className="flex w-full max-w-full flex-wrap items-center gap-2 pt-0.5"
+                  {/* Mobile Portrait (< sm): Full-width Item + clean 3-column Qty / Harga / Subtotal row */}
+                  <ul className="sm:hidden divide-y divide-slate-100 w-full max-w-full min-w-0">
+                    {group.items.map((item, itemIdx) => {
+                      const originSale =
+                        saleLookup.get(item.id_sale)?.nama_sale || item.id_sale;
+                      return (
+                        <li
+                          key={item.id_trx}
+                          className="px-3 py-2.5 space-y-2 text-xs w-full max-w-full min-w-0"
                         >
-                          <button
-                            type="button"
-                            onClick={() => setShipTargetUser(group.username_ig)}
-                            className="inline-flex w-full sm:w-auto max-w-full items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 transition-colors text-center leading-tight min-h-[38px]"
-                          >
-                            <Truck className="h-3.5 w-3.5 shrink-0" />
-                            <span>Proses Kirim Sekarang</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {isExpanded && (
-                        <div className="border-t border-slate-100 bg-slate-50/80 p-3 sm:p-4">
-                          <div className="w-full max-w-full min-w-0 rounded-lg border border-slate-200 bg-white overflow-hidden">
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-3 py-1.5 text-[11px] font-semibold text-slate-500">
-                              <span className="break-words min-w-0">
-                                Rincian Barang Parkir @{group.username_ig} ({group.items.length}{' '}
-                                baris · {group.totalQty} pcs)
-                              </span>
-                              <span className="shrink-0">Qty &amp; Subtotal</span>
-                            </div>
-                            <ul className="divide-y divide-slate-100">
-                              {group.items.map((item, idx) => {
-                                const originSale =
-                                  saleLookup.get(item.id_sale)?.nama_sale || item.id_sale;
-                                return (
-                                  <li
-                                    key={item.id_trx}
-                                    className="flex items-start justify-between gap-3 px-3 py-2 text-xs min-w-0"
-                                  >
-                                    <div className="min-w-0 flex-1">
-                                      <p className="font-semibold text-slate-800 break-words">
-                                        {idx + 1}. {item.nama_item}
-                                      </p>
-                                      <p className="text-[11px] text-slate-500 break-words">
-                                        {originSale}
-                                      </p>
-                                    </div>
-                                    <div className="text-right shrink-0 font-mono tabular-nums">
-                                      <span className="font-semibold text-slate-700">
-                                        {item.qty}x
-                                      </span>
-                                      <span className="mx-1.5 text-slate-300">·</span>
-                                      <span className="font-bold text-slate-900">
-                                        {formatRupiah(item.subtotal)}
-                                      </span>
-                                    </div>
-                                  </li>
-                                );
-                              })}
-                            </ul>
+                          <div className="w-full max-w-full min-w-0">
+                            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                              Item
+                            </p>
+                            <p className="mt-0.5 font-semibold text-slate-800 break-words">
+                              {itemIdx + 1}. {item.nama_item}
+                            </p>
+                            <p className="text-[11px] text-slate-500 break-words">{originSale}</p>
                           </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
 
-              {/* Desktop Table Layout (lg and above) */}
-              <div className="hidden lg:block w-full max-w-full min-w-0 overflow-x-clip">
-                <table className="w-full max-w-full table-fixed text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500">
-                      <th className="w-[22%] pl-3.5 pr-2 py-2.5">Buyer</th>
-                      <th className="w-[13%] px-2 py-2.5">Jumlah Item</th>
-                      <th className="w-[13%] px-2 py-2.5 text-right">Total Nilai</th>
-                      <th className="w-[13%] px-2 py-2.5 text-right">Saldo Ongkir</th>
-                      <th className="w-[19%] px-2 py-2.5">Kota / Lokasi Tujuan</th>
-                      <th className="w-[20%] border-l border-slate-100 pl-2 pr-3.5 py-2.5 text-right">
-                        Aksi
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
+                          <div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-2 w-full max-w-full min-w-0">
+                            <div className="min-w-0">
+                              <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                                Qty
+                              </span>
+                              <span className="font-mono text-xs font-semibold text-slate-800 tabular-nums">
+                                {item.qty}
+                              </span>
+                            </div>
+                            <div className="min-w-0 text-right">
+                              <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                                Harga
+                              </span>
+                              <span className="font-mono text-xs text-slate-700 tabular-nums break-words">
+                                {formatRupiah(item.harga_satuan)}
+                              </span>
+                            </div>
+                            <div className="min-w-0 text-right">
+                              <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                                Subtotal
+                              </span>
+                              <span className="font-mono text-xs font-bold text-slate-900 tabular-nums break-words">
+                                {formatRupiah(item.subtotal)}
+                              </span>
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  {/* Mobile Landscape, Tablet & Desktop (>= sm): 4-Column Fixed Table */}
+                  <div className="hidden sm:block w-full max-w-full min-w-0 overflow-x-clip">
+                    <table className="w-full max-w-full table-fixed text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-semibold text-slate-500">
+                          <th className="w-[46%] px-3 py-2">Item</th>
+                          <th className="w-[10%] px-2 py-2 text-right">Qty</th>
+                          <th className="w-[21%] px-2.5 py-2 text-right">Harga</th>
+                          <th className="w-[23%] px-3 py-2 text-right">Subtotal</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {group.items.map((item, itemIdx) => {
+                          const originSale =
+                            saleLookup.get(item.id_sale)?.nama_sale || item.id_sale;
+                          return (
+                            <tr key={item.id_trx} className="bg-white">
+                              <td className="px-3 py-2 align-top min-w-0">
+                                <p className="font-semibold text-slate-800 break-words">
+                                  {itemIdx + 1}. {item.nama_item}
+                                </p>
+                                <p className="text-[11px] text-slate-500 break-words">
+                                  {originSale}
+                                </p>
+                              </td>
+                              <td className="px-2 py-2 text-right align-top font-mono text-xs font-semibold text-slate-700 tabular-nums min-w-0">
+                                {item.qty}
+                              </td>
+                              <td className="px-2.5 py-2 text-right align-top font-mono text-xs text-slate-600 tabular-nums min-w-0 break-words">
+                                {formatRupiah(item.harga_satuan)}
+                              </td>
+                              <td className="px-3 py-2 text-right align-top font-mono text-xs font-bold text-slate-900 tabular-nums min-w-0 break-words">
+                                {formatRupiah(item.subtotal)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+
+              return (
+                <div className="w-full max-w-full min-w-0 rounded-xl border border-slate-200 bg-white overflow-hidden">
+                  {/* Mobile & Tablet Card/List Layout (< lg) */}
+                  <div className="lg:hidden w-full max-w-full min-w-0">
                     {parkedGroups.map((group) => {
                       const isExpanded = Boolean(expandedParkedUsers[group.username_ig]);
                       return (
-                        <React.Fragment key={group.username_ig}>
-                          <tr
-                            onClick={() => toggleExpandParked(group.username_ig)}
-                            className={`group cursor-pointer transition-colors ${
-                              isExpanded ? 'bg-blue-50/40' : 'bg-white hover:bg-slate-50'
+                        <div
+                          key={group.username_ig}
+                          className={`w-full max-w-full min-w-0 border-b border-slate-200/90 last:border-b-0 transition-colors ${
+                            isExpanded
+                              ? 'bg-slate-100/85 px-2 py-2.5 sm:px-3 sm:py-3'
+                              : 'bg-white'
+                          }`}
+                        >
+                          <div
+                            className={`w-full max-w-full min-w-0 overflow-hidden transition-colors ${
+                              isExpanded
+                                ? 'rounded-xl border border-blue-200 border-l-4 border-l-blue-600 bg-blue-50/45 shadow-sm'
+                                : ''
                             }`}
                           >
-                            <td className="pl-3.5 pr-2 py-2.5 align-middle min-w-0">
-                              <div className="flex items-start gap-2 min-w-0 w-full">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    toggleExpandParked(group.username_ig);
-                                  }}
-                                  aria-expanded={isExpanded}
-                                  aria-label={
-                                    isExpanded
-                                      ? `Tutup rincian barang @${group.username_ig}`
-                                      : `Lihat rincian barang @${group.username_ig}`
-                                  }
-                                  className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700"
-                                >
-                                  {isExpanded ? (
-                                    <ChevronDown className="h-3.5 w-3.5" />
-                                  ) : (
-                                    <ChevronRight className="h-3.5 w-3.5" />
-                                  )}
-                                </button>
-                                <div className="min-w-0 flex-1">
-                                  <p className="font-mono text-xs font-bold text-slate-900 break-all">
-                                    @{group.username_ig}
-                                  </p>
-                                  {group.buyer?.nama_penerima && (
-                                    <p className="text-[11px] text-slate-500 break-words">
-                                      {group.buyer.nama_penerima}
-                                    </p>
-                                  )}
-                                </div>
-                              </div>
-                            </td>
-
-                            <td className="px-2 py-2.5 align-middle text-slate-700 min-w-0 break-words">
-                              <span className="font-semibold text-slate-900">
-                                {group.items.length} baris
-                              </span>{' '}
-                              <span className="text-slate-400">·</span>{' '}
-                              <span className="font-mono font-semibold">{group.totalQty} pcs</span>
-                            </td>
-
-                            <td className="px-2 py-2.5 text-right align-middle font-mono text-xs font-bold text-slate-900 tabular-nums min-w-0 break-words">
-                              {formatRupiah(group.totalNilai)}
-                            </td>
-
-                            <td className="px-2 py-2.5 text-right align-middle font-mono text-xs font-bold tabular-nums min-w-0 break-words">
-                              <span
-                                className={
-                                  group.saldoOngkir > 0 ? 'text-emerald-700' : 'text-slate-400'
-                                }
-                              >
-                                {formatRupiah(group.saldoOngkir)}
-                              </span>
-                            </td>
-
-                            <td className="px-2 py-2.5 align-middle min-w-0">
-                              {group.buyer?.kecamatan_kota ? (
-                                <span
-                                  className="inline-flex items-start gap-1 text-xs text-slate-600 min-w-0 max-w-full"
-                                  title={group.buyer.kecamatan_kota}
-                                >
-                                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
-                                  <span className="min-w-0 break-words">
-                                    {group.buyer.kecamatan_kota}
-                                  </span>
-                                </span>
-                              ) : (
-                                <span className="block text-[11px] font-medium text-amber-700 break-words">
-                                  Alamat belum diisi
-                                </span>
-                              )}
-                            </td>
-
-                            <td
-                              onClick={(e) => e.stopPropagation()}
-                              className={`border-l border-slate-100 pl-2 pr-3.5 py-2.5 text-right align-middle min-w-0 transition-colors ${
+                            <div
+                              onClick={() => toggleExpandParked(group.username_ig)}
+                              className={`w-full max-w-full min-w-0 p-3.5 sm:p-4 space-y-2.5 cursor-pointer ${
                                 isExpanded
-                                  ? 'bg-blue-50/40'
-                                  : 'bg-white group-hover:bg-slate-50'
+                                  ? 'bg-blue-50/75 border-b border-blue-200/80'
+                                  : 'bg-white hover:bg-slate-50/70'
                               }`}
                             >
-                              <div className="flex w-full max-w-full flex-wrap justify-end items-center gap-1.5">
+                              {/* Top: Buyer identity & Total Nilai */}
+                              <div className="flex flex-wrap items-start justify-between gap-2.5 min-w-0">
+                                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      toggleExpandParked(group.username_ig);
+                                    }}
+                                    aria-expanded={isExpanded}
+                                    aria-label={
+                                      isExpanded
+                                        ? `Tutup rincian barang @${group.username_ig}`
+                                        : `Lihat rincian barang @${group.username_ig}`
+                                    }
+                                    className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border bg-white hover:border-blue-400 hover:text-blue-700 ${
+                                      isExpanded
+                                        ? 'border-blue-300 text-blue-700'
+                                        : 'border-slate-200 text-slate-500'
+                                    }`}
+                                  >
+                                    {isExpanded ? (
+                                      <ChevronDown className="h-4 w-4" />
+                                    ) : (
+                                      <ChevronRight className="h-4 w-4" />
+                                    )}
+                                  </button>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="font-mono text-xs sm:text-sm font-extrabold text-slate-900 break-words">
+                                      @{group.username_ig}
+                                    </p>
+                                    {group.buyer?.nama_penerima && (
+                                      <p className="text-[11px] text-slate-500 break-words">
+                                        {group.buyer.nama_penerima}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="text-right shrink-0">
+                                  <p className="font-mono text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
+                                    {formatRupiah(group.totalNilai)}
+                                  </p>
+                                  <p className="text-[11px] text-slate-500 tabular-nums">
+                                    <span className="font-semibold text-slate-700">
+                                      {group.items.length} baris
+                                    </span>{' '}
+                                    ·{' '}
+                                    <span className="font-mono font-semibold">
+                                      {group.totalQty} pcs
+                                    </span>
+                                  </p>
+                                </div>
+                              </div>
+
+                              {/* Middle: Saldo Ongkir & Lokasi Tujuan */}
+                              <div className="flex w-full max-w-full flex-wrap items-center gap-x-3 gap-y-1.5 text-xs min-w-0">
+                                <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px]">
+                                  <span className="text-slate-500">Saldo Ongkir:</span>
+                                  <span
+                                    className={`font-mono font-bold tabular-nums ${
+                                      group.saldoOngkir > 0
+                                        ? 'text-emerald-700'
+                                        : 'text-slate-500'
+                                    }`}
+                                  >
+                                    {formatRupiah(group.saldoOngkir)}
+                                  </span>
+                                </span>
+
+                                {group.buyer?.kecamatan_kota ? (
+                                  <span
+                                    className="inline-flex items-center gap-1 text-[11px] text-slate-600 min-w-0 max-w-full"
+                                    title={group.buyer.kecamatan_kota}
+                                  >
+                                    <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                                    <span className="break-words min-w-0">
+                                      {group.buyer.kecamatan_kota}
+                                    </span>
+                                  </span>
+                                ) : (
+                                  <span className="text-[11px] font-medium text-amber-700">
+                                    Alamat belum diisi
+                                  </span>
+                                )}
+                              </div>
+
+                              {/* Bottom: Action */}
+                              <div
+                                onClick={(e) => e.stopPropagation()}
+                                className="flex w-full max-w-full flex-wrap items-center gap-2 pt-0.5 min-w-0"
+                              >
                                 <button
                                   type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setShipTargetUser(group.username_ig);
-                                  }}
-                                  className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 transition-colors text-center leading-tight"
+                                  onClick={() => setShipTargetUser(group.username_ig)}
+                                  className="inline-flex w-full sm:w-auto max-w-full items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 transition-colors text-center leading-tight min-h-[38px]"
                                 >
                                   <Truck className="h-3.5 w-3.5 shrink-0" />
                                   <span>Proses Kirim Sekarang</span>
                                 </button>
                               </div>
-                            </td>
-                          </tr>
+                            </div>
 
-                          {isExpanded && (
-                            <tr className="bg-slate-50/80">
-                              <td colSpan={6} className="px-3.5 py-3 border-t border-slate-100 min-w-0">
-                                <div className="w-full max-w-full min-w-0 rounded-lg border border-slate-200 bg-white overflow-hidden">
-                                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-3 py-1.5 text-[11px] font-semibold text-slate-500">
-                                    <span className="break-words min-w-0">
-                                      Rincian Barang Parkir @{group.username_ig} ({group.items.length}{' '}
-                                      baris · {group.totalQty} pcs)
-                                    </span>
-                                    <span className="shrink-0">Qty &amp; Subtotal</span>
-                                  </div>
-                                  <ul className="divide-y divide-slate-100">
-                                    {group.items.map((item, idx) => {
-                                      const originSale =
-                                        saleLookup.get(item.id_sale)?.nama_sale || item.id_sale;
-                                      return (
-                                        <li
-                                          key={item.id_trx}
-                                          className="flex items-start justify-between gap-3 px-3 py-2 text-xs min-w-0"
-                                        >
-                                          <div className="min-w-0 flex-1">
-                                            <p className="font-semibold text-slate-800 break-words">
-                                              {idx + 1}. {item.nama_item}
-                                            </p>
-                                            <p className="text-[11px] text-slate-500 break-words">
-                                              {originSale}
-                                            </p>
-                                          </div>
-                                          <div className="text-right shrink-0 font-mono tabular-nums">
-                                            <span className="font-semibold text-slate-700">
-                                              {item.qty}x
-                                            </span>
-                                            <span className="mx-1.5 text-slate-300">·</span>
-                                            <span className="font-bold text-slate-900">
-                                              {formatRupiah(item.subtotal)}
-                                            </span>
-                                          </div>
-                                        </li>
-                                      );
-                                    })}
-                                  </ul>
-                                </div>
-                              </td>
-                            </tr>
-                          )}
-                        </React.Fragment>
+                            {isExpanded && (
+                              <div className="w-full max-w-full min-w-0 bg-blue-50/35 p-3 sm:p-4">
+                                {renderParkedDetailCard(group)}
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       );
                     })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+                  </div>
+
+                  {/* Desktop Table Layout (lg and above) */}
+                  <div className="hidden lg:block w-full max-w-full min-w-0 overflow-x-clip">
+                    <table className="w-full max-w-full table-fixed text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                          <th className="w-[22%] pl-3.5 pr-2 py-2.5">Buyer</th>
+                          <th className="w-[13%] px-2 py-2.5">Jumlah Item</th>
+                          <th className="w-[13%] px-2 py-2.5 text-right">Total Nilai</th>
+                          <th className="w-[13%] px-2 py-2.5 text-right">Saldo Ongkir</th>
+                          <th className="w-[19%] px-2 py-2.5">Kota / Lokasi Tujuan</th>
+                          <th className="w-[20%] border-l border-slate-100 pl-2 pr-3.5 py-2.5 text-right">
+                            Aksi
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {parkedGroups.map((group, idx) => {
+                          const isExpanded = Boolean(expandedParkedUsers[group.username_ig]);
+                          const prevExpanded =
+                            idx > 0 &&
+                            Boolean(expandedParkedUsers[parkedGroups[idx - 1].username_ig]);
+                          const isLast = idx === parkedGroups.length - 1;
+
+                          return (
+                            <React.Fragment key={group.username_ig}>
+                              {isExpanded && idx > 0 && !prevExpanded && (
+                                <tr aria-hidden="true" className="bg-slate-100/85">
+                                  <td colSpan={6} className="h-2.5 border-b border-blue-200 p-0" />
+                                </tr>
+                              )}
+                              <tr
+                                onClick={() => toggleExpandParked(group.username_ig)}
+                                className={`group cursor-pointer transition-colors ${
+                                  isExpanded
+                                    ? 'bg-blue-50/75 border-b border-blue-200/80'
+                                    : `bg-white hover:bg-slate-50 ${
+                                        !isLast ? 'border-b border-slate-100' : ''
+                                      }`
+                                }`}
+                              >
+                                <td
+                                  className={`pr-2 py-2.5 align-middle min-w-0 ${
+                                    isExpanded
+                                      ? 'pl-2.5 border-l-4 border-l-blue-600 border-t border-t-blue-200'
+                                      : 'pl-3.5'
+                                  }`}
+                                >
+                                  <div className="flex items-start gap-2 min-w-0 w-full">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        toggleExpandParked(group.username_ig);
+                                      }}
+                                      aria-expanded={isExpanded}
+                                      aria-label={
+                                        isExpanded
+                                          ? `Tutup rincian barang @${group.username_ig}`
+                                          : `Lihat rincian barang @${group.username_ig}`
+                                      }
+                                      className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border bg-white hover:border-blue-400 hover:text-blue-700 ${
+                                        isExpanded
+                                          ? 'border-blue-300 text-blue-700'
+                                          : 'border-slate-200 text-slate-500'
+                                      }`}
+                                    >
+                                      {isExpanded ? (
+                                        <ChevronDown className="h-3.5 w-3.5" />
+                                      ) : (
+                                        <ChevronRight className="h-3.5 w-3.5" />
+                                      )}
+                                    </button>
+                                    <div className="min-w-0 flex-1">
+                                      <p className="font-mono text-xs font-bold text-slate-900 break-all">
+                                        @{group.username_ig}
+                                      </p>
+                                      {group.buyer?.nama_penerima && (
+                                        <p className="text-[11px] text-slate-500 break-words">
+                                          {group.buyer.nama_penerima}
+                                        </p>
+                                      )}
+                                    </div>
+                                  </div>
+                                </td>
+
+                                <td
+                                  className={`px-2 py-2.5 align-middle text-slate-700 min-w-0 break-words ${
+                                    isExpanded ? 'border-t border-t-blue-200' : ''
+                                  }`}
+                                >
+                                  <span className="font-semibold text-slate-900">
+                                    {group.items.length} baris
+                                  </span>{' '}
+                                  <span className="text-slate-400">·</span>{' '}
+                                  <span className="font-mono font-semibold">
+                                    {group.totalQty} pcs
+                                  </span>
+                                </td>
+
+                                <td
+                                  className={`px-2 py-2.5 text-right align-middle font-mono text-xs font-bold text-slate-900 tabular-nums min-w-0 break-words ${
+                                    isExpanded ? 'border-t border-t-blue-200' : ''
+                                  }`}
+                                >
+                                  {formatRupiah(group.totalNilai)}
+                                </td>
+
+                                <td
+                                  className={`px-2 py-2.5 text-right align-middle font-mono text-xs font-bold tabular-nums min-w-0 break-words ${
+                                    isExpanded ? 'border-t border-t-blue-200' : ''
+                                  }`}
+                                >
+                                  <span
+                                    className={
+                                      group.saldoOngkir > 0
+                                        ? 'text-emerald-700'
+                                        : 'text-slate-400'
+                                    }
+                                  >
+                                    {formatRupiah(group.saldoOngkir)}
+                                  </span>
+                                </td>
+
+                                <td
+                                  className={`px-2 py-2.5 align-middle min-w-0 ${
+                                    isExpanded ? 'border-t border-t-blue-200' : ''
+                                  }`}
+                                >
+                                  {group.buyer?.kecamatan_kota ? (
+                                    <span
+                                      className="inline-flex items-start gap-1 text-xs text-slate-600 min-w-0 max-w-full"
+                                      title={group.buyer.kecamatan_kota}
+                                    >
+                                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                                      <span className="min-w-0 break-words">
+                                        {group.buyer.kecamatan_kota}
+                                      </span>
+                                    </span>
+                                  ) : (
+                                    <span className="block text-[11px] font-medium text-amber-700 break-words">
+                                      Alamat belum diisi
+                                    </span>
+                                  )}
+                                </td>
+
+                                <td
+                                  onClick={(e) => e.stopPropagation()}
+                                  className={`pl-2 pr-3.5 py-2.5 text-right align-middle min-w-0 transition-colors ${
+                                    isExpanded
+                                      ? 'border-l border-l-blue-200/80 border-t border-t-blue-200 border-r border-r-blue-200 bg-blue-50/75'
+                                      : 'border-l border-slate-100 bg-white group-hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <div className="flex w-full max-w-full flex-wrap justify-end items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setShipTargetUser(group.username_ig);
+                                      }}
+                                      className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 transition-colors text-center leading-tight"
+                                    >
+                                      <Truck className="h-3.5 w-3.5 shrink-0" />
+                                      <span>Proses Kirim Sekarang</span>
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+
+                              {isExpanded && (
+                                <>
+                                  <tr className="bg-blue-50/40">
+                                    <td
+                                      colSpan={6}
+                                      className="border-l-4 border-l-blue-600 border-r border-r-blue-200 border-b-2 border-b-blue-300 px-3.5 pt-3.5 pb-4 sm:px-4 sm:pt-4 sm:pb-5 min-w-0"
+                                    >
+                                      {renderParkedDetailCard(group)}
+                                    </td>
+                                  </tr>
+                                  {!isLast && (
+                                    <tr aria-hidden="true" className="bg-slate-100/85">
+                                      <td colSpan={6} className="h-3 border-b border-slate-200 p-0" />
+                                    </tr>
+                                  )}
+                                </>
+                              )}
+                            </React.Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })()
           )}
         </div>
       )}
